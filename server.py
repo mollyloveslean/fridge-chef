@@ -64,7 +64,7 @@ def visitor_is_over_limit(ip):
     recent = hits[ip]
     while recent and now - recent[0] > 3600:
         recent.popleft()
-    if len(recent) >= MAX_PER_HOUR:
+    if len(recent) >= MAX_PER_HOUR=60
         return True
     recent.append(now)
     return False
