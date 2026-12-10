@@ -147,6 +147,49 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 @media(max-width:860px){.hero{grid-template-columns:1fr}.hero-art{height:300px}.steps3{grid-template-columns:1fr}.cook-grid,.finish-grid{grid-template-columns:1fr}.cook-side{position:static}}
 @media(max-width:560px){.hero-art{display:none}.wrap{padding:0 16px}.cta-row .btn{width:100%}.step-card{padding:22px}.step-text{font-size:1.25rem}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}#confetti{display:none}}
+/* ===== Upgrade pack: nutrition, ingredients, timers, fun ===== */
+.badge.kcal{background:rgba(231,29,54,.12);color:#c0182f}
+.badge.prot{background:rgba(59,130,246,.14);color:#1f5fd6}
+@media(prefers-color-scheme:dark){.badge.kcal{color:#ff8a98}.badge.prot{color:#8ab4ff}}
+.extras{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:26px;align-items:start}
+.extras .panel{margin:0}
+.kcal-row{display:flex;align-items:baseline;gap:8px;margin-bottom:14px}
+.kcal-num{font-family:var(--font-head);font-size:3rem;font-weight:800;line-height:1;background:linear-gradient(120deg,var(--accent-dark),var(--accent2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.kcal-unit{color:var(--muted);font-weight:600}
+.macro{display:grid;grid-template-columns:62px 1fr 52px;gap:10px;align-items:center;font-size:.85rem;margin:8px 0}
+.macro b{text-align:right}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:99px;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.m-p{background:#3b82f6}
+.m-c{background:var(--accent2)}
+.m-f{background:#2ec4b6}
+.small-note{margin:12px 0 0;font-size:.75rem;color:var(--muted)}
+.ing-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ing-list li{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;cursor:pointer;user-select:none;transition:background .2s,transform .15s}
+.ing-list li:hover{background:var(--line)}
+.ing-list li:active{transform:scale(.98)}
+.tick{flex-shrink:0;width:22px;height:22px;border-radius:7px;border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;color:transparent;font-size:.8rem;font-weight:700}
+.ing-name{flex:1;text-transform:capitalize}
+.ing-amount{color:var(--accent-dark);white-space:nowrap}
+.ing-list li.ticked .ing-name{text-decoration:line-through;color:var(--muted)}
+.ing-list li.ticked .tick{background:var(--accent);color:#fff;animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+.ing-count{margin:10px 0 0;color:var(--muted);font-size:.85rem;font-weight:600}
+@keyframes pop{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+.step-text mark{background:rgba(255,159,28,.28);color:inherit;padding:1px 7px;border-radius:8px;font-weight:700}
+.timer-box{display:flex;align-items:center;gap:14px;margin-top:18px}
+.timer-box:empty{display:none}
+.timer-read{font-family:var(--font-head);font-size:2rem;font-weight:800;font-variant-numeric:tabular-nums}
+.timer-box.running .timer-read{color:var(--accent-dark);animation:throb 1s ease-in-out infinite}
+.timer-box.done .timer-read{color:#2ec4b6;animation:shake .6s ease 2}
+@keyframes throb{50%{transform:scale(1.06)}}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
+.pop-emoji{position:fixed;z-index:60;pointer-events:none;font-size:1.8rem;animation:floatup .9s ease-out forwards}
+@keyframes floatup{from{opacity:1;transform:translateY(0) scale(.8)}to{opacity:0;transform:translateY(-90px) scale(1.4)}}
+.chef-row{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.chef-icon{font-size:2.4rem}
+.chef-row p{margin:2px 0 0;font-size:.9rem}
+.levelup{display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background:linear-gradient(145deg,var(--accent2),var(--accent));color:#fff;font-size:.7rem;font-weight:800;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+@media(max-width:600px){.extras{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -554,6 +597,308 @@ $('next-btn').addEventListener('click', nextStep);
 $('prev-btn').addEventListener('click', prevStep);
 
 renderRecent();
+</script>
+<script>
+// ===== Upgrade pack: nutrition, exact amounts, timers and fun =====
+// This second script redefines a few functions of the first script on purpose.
+// Do not delete anything from the first script.
+
+const LEVELS = [
+  { min: 0, name: 'Kitchen Rookie', icon: 0x1F95A },
+  { min: 2, name: 'Home Cook', icon: 0x1F373 },
+  { min: 5, name: 'Sous Chef', icon: 0x1F525 },
+  { min: 10, name: 'Head Chef', icon: 0x1F451 }
+];
+let timerId = null, timerLeft = 0, audioCtx = null;
+
+const stepText = s => (typeof s === 'string' ? s : (s && s.text) || '');
+const stepMinutes = s => (s && typeof s === 'object' && Number(s.timer_minutes) > 0) ? Number(s.timer_minutes) : 0;
+function buzz(pattern) { if (navigator.vibrate) navigator.vibrate(pattern); }
+
+// Badges on cards and in cook mode: time, difficulty, calories, protein
+function fillBadges(el, dish) {
+  el.innerHTML = '';
+  const add = (text, cls) => {
+    const b = document.createElement('span');
+    b.className = 'badge' + (cls ? ' ' + cls : '');
+    b.textContent = text;
+    el.appendChild(b);
+  };
+  add(String.fromCodePoint(0x23F1, 0xFE0F) + ' ' + dish.time_minutes + ' min');
+  add(dish.difficulty, levelClass(dish.difficulty));
+  if (dish.calories) add(String.fromCodePoint(0x1F525) + ' ' + dish.calories + ' kcal', 'kcal');
+  if (dish.protein_g) add(String.fromCodePoint(0x1F4AA) + ' ' + dish.protein_g + ' g protein', 'prot');
+}
+
+// Nutrition panel with a counting number and growing bars
+function macroRow(label, grams, share, cls) {
+  return `<div class='macro'><span>${label}</span><div class='bar'><i class='${cls}' data-w='${Math.round(share * 100)}'></i></div><b>${grams} g</b></div>`;
+}
+function countUp(el, target) {
+  const start = performance.now(), duration = 900;
+  const tick = now => {
+    const t = Math.min(1, (now - start) / duration);
+    el.textContent = Math.round(target * (1 - Math.pow(1 - t, 3)));
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function renderNutrition(dish) {
+  const panel = $('nutri-panel');
+  const has = Number(dish.calories) || Number(dish.protein_g);
+  panel.style.display = has ? '' : 'none';
+  panel.innerHTML = '';
+  if (!has) return;
+  const cal = Number(dish.calories) || 0, p = Number(dish.protein_g) || 0;
+  const c = Number(dish.carbs_g) || 0, f = Number(dish.fat_g) || 0;
+  const total = (p + c + f) || 1;
+  const serves = Number(dish.servings) ? ' (serves ' + Number(dish.servings) + ')' : '';
+  panel.innerHTML =
+    `<span class='label'>Per serving${serves}</span>` +
+    `<div class='kcal-row'><span class='kcal-num' id='kcal-num'>0</span><span class='kcal-unit'>kcal</span></div>` +
+    macroRow('Protein', p, p / total, 'm-p') +
+    macroRow('Carbs', c, c / total, 'm-c') +
+    macroRow('Fat', f, f / total, 'm-f') +
+    `<p class='small-note'>Estimated by AI. Not exact, and not dietary advice.</p>`;
+  setTimeout(() => {
+    panel.querySelectorAll('i[data-w]').forEach(i => { i.style.width = i.dataset.w + '%'; });
+    countUp($('kcal-num'), cal);
+  }, 150);
+}
+
+// Ingredient checklist with exact amounts
+function renderIngredients(dish) {
+  const panel = $('ing-panel');
+  const list = Array.isArray(dish.ingredients) ? dish.ingredients : [];
+  panel.style.display = list.length ? '' : 'none';
+  panel.innerHTML = '';
+  const spotted = $('cook-chips');
+  if (spotted && spotted.parentElement) spotted.parentElement.style.display = list.length ? 'none' : '';
+  if (!list.length) return;
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = 'Ingredients' + (Number(dish.servings) ? ' for ' + Number(dish.servings) + ' servings' : '');
+  const ul = document.createElement('ul');
+  ul.className = 'ing-list';
+  const counter = document.createElement('p');
+  counter.className = 'ing-count';
+  const update = () => {
+    const n = ul.querySelectorAll('li.ticked').length;
+    counter.textContent = n + ' of ' + list.length + ' ready' + (n === list.length ? ' - time to cook!' : '');
+  };
+  list.forEach(item => {
+    const li = document.createElement('li');
+    const box = document.createElement('span');
+    box.className = 'tick';
+    box.textContent = String.fromCharCode(0x2713);
+    const name = document.createElement('span');
+    name.className = 'ing-name';
+    name.textContent = String(item.name || '');
+    const amount = document.createElement('b');
+    amount.className = 'ing-amount';
+    amount.textContent = [item.amount, item.unit].filter(Boolean).join(' ');
+    li.append(box, name, amount);
+    li.onclick = () => { li.classList.toggle('ticked'); buzz(12); update(); };
+    ul.appendChild(li);
+  });
+  panel.append(label, ul, counter);
+  update();
+}
+
+// Puts the step text on screen and highlights the exact amounts
+function fillStepText(el, text) {
+  el.textContent = '';
+  const re = /(\d+(?:[.,]\d+)?\s?(?:kg|g|ml|l|tbsp|tsp|cups?|pcs?|minutes?|min))\b/gi;
+  let last = 0, m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const mark = document.createElement('mark');
+    mark.textContent = m[1];
+    el.appendChild(mark);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+}
+
+// Timer for steps that have waiting time
+function beep() {
+  if (!audioCtx) return;
+  [0, 0.35, 0.7].forEach(delay => {
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    const t = audioCtx.currentTime + delay;
+    osc.frequency.value = 880;
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    gain.gain.setValueAtTime(0.2, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    osc.start(t);
+    osc.stop(t + 0.25);
+  });
+}
+function setupTimer(minutes) {
+  clearInterval(timerId);
+  timerId = null;
+  const box = $('timer-box');
+  box.innerHTML = '';
+  box.className = 'timer-box';
+  if (!minutes) return;
+  timerLeft = minutes * 60;
+  const readout = document.createElement('span');
+  readout.className = 'timer-read';
+  const btn = document.createElement('button');
+  btn.className = 'btn small';
+  btn.textContent = 'Start timer';
+  const draw = () => {
+    readout.textContent = String(Math.floor(timerLeft / 60)).padStart(2, '0') + ':' + String(timerLeft % 60).padStart(2, '0');
+  };
+  draw();
+  btn.onclick = () => {
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+    if (timerId) { clearInterval(timerId); timerId = null; box.classList.remove('running'); btn.textContent = 'Resume'; return; }
+    if (timerLeft <= 0) { timerLeft = minutes * 60; box.classList.remove('done'); draw(); }
+    btn.textContent = 'Pause';
+    box.classList.add('running');
+    timerId = setInterval(() => {
+      timerLeft--;
+      draw();
+      if (timerLeft <= 0) {
+        clearInterval(timerId);
+        timerId = null;
+        box.classList.remove('running');
+        box.classList.add('done');
+        readout.textContent = 'Time is up!';
+        btn.textContent = 'Again';
+        beep();
+        buzz([300, 150, 300]);
+      }
+    }, 1000);
+  };
+  box.append(readout, btn);
+}
+
+// Step screen: text with highlighted amounts, plus the timer
+function renderStep() {
+  const steps = currentDish.steps, total = steps.length, step = steps[stepIndex];
+  $('cook-progress').textContent = 'Step ' + (stepIndex + 1) + ' of ' + total;
+  $('step-num').textContent = stepIndex + 1;
+  fillStepText($('cook-step'), stepText(step));
+  $('progress-bar').style.width = ((stepIndex + 1) / total * 100) + '%';
+  $('next-btn').textContent = stepIndex === total - 1 ? 'Finish ' + String.fromCodePoint(0x1F389) : 'Next';
+  [...$('step-list').children].forEach((li, i) => { li.className = i === stepIndex ? 'now' : (i < stepIndex ? 'done' : ''); });
+  const card = $('step-card');
+  card.classList.remove('swap');
+  void card.offsetWidth;
+  card.classList.add('swap');
+  setupTimer(stepMinutes(step));
+}
+
+function startCooking(dish, from) {
+  currentDish = dish;
+  stepIndex = 0;
+  cameFrom = from;
+  $('back-text').textContent = from === 'home' ? 'Back to home' : 'Back to dishes';
+  $('cook-title').textContent = dish.name;
+  fillBadges($('cook-badges'), dish);
+  setPhoto($('cook-photo'), dish);
+  renderNutrition(dish);
+  renderIngredients(dish);
+  const list = $('step-list');
+  list.innerHTML = '';
+  dish.steps.forEach((step, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span></span>';
+    li.firstChild.textContent = stepText(step);
+    li.onclick = () => { stepIndex = i; renderStep(); };
+    list.appendChild(li);
+  });
+  renderStep();
+  show('cook');
+}
+
+// Remember the whole dish, including nutrition and amounts
+function saveRecent(dish) {
+  try {
+    const copy = Object.assign({}, dish);
+    delete copy._photo;
+    const list = loadRecent().filter(d => d.name !== dish.name);
+    list.unshift(copy);
+    localStorage.setItem(STORE, JSON.stringify(list.slice(0, 6)));
+  } catch (e) {}
+}
+
+// Chef level
+function bumpCount() {
+  try {
+    const n = (parseInt(localStorage.getItem('fridgechef_count'), 10) || 0) + 1;
+    localStorage.setItem('fridgechef_count', String(n));
+    return n;
+  } catch (e) { return 1; }
+}
+function renderChef(count) {
+  let idx = 0;
+  LEVELS.forEach((l, i) => { if (count >= l.min) idx = i; });
+  const cur = LEVELS[idx], next = LEVELS[idx + 1];
+  const pct = next ? Math.round((count - cur.min) / (next.min - cur.min) * 100) : 100;
+  const leveledUp = LEVELS.some(l => l.min > 0 && l.min === count);
+  const more = next ? (next.min - count) + ' more to become ' + next.name : 'top level reached!';
+  $('chef-panel').innerHTML =
+    `<span class='label'>Your chef level</span>` +
+    `<div class='chef-row'><span class='chef-icon'>${String.fromCodePoint(cur.icon)}</span>` +
+    `<div><b>${cur.name}</b>${leveledUp ? `<span class='levelup'>LEVEL UP!</span>` : ''}` +
+    `<p class='muted'>${count} dish${count === 1 ? '' : 'es'} cooked - ${more}</p></div></div>` +
+    `<div class='progress'><div class='progress-bar' id='chef-bar'></div></div>`;
+  setTimeout(() => { $('chef-bar').style.width = pct + '%'; }, 200);
+}
+
+function showFinish() {
+  saveRecent(currentDish);
+  const count = bumpCount();
+  let sub = 'You just made ' + currentDish.name + ' in ' + currentDish.steps.length + ' steps.';
+  if (currentDish.calories) sub += ' About ' + currentDish.calories + ' kcal and ' + (currentDish.protein_g || 0) + ' g of protein per serving.';
+  $('finish-sub').textContent = sub;
+  setPhoto($('finish-photo'), currentDish);
+  $('finish-plating').textContent = currentDish.plating_tip || '';
+  $('plating-note').style.display = currentDish.plating_tip ? '' : 'none';
+  $('finish-fact').textContent = FACTS[Math.floor(Math.random() * FACTS.length)];
+  $('finish-back-text').textContent = cameFrom === 'home' ? 'Back to home' : 'Back to dishes';
+  renderChef(count);
+  clearInterval(timerId);
+  timerId = null;
+  show('finish');
+  confetti();
+}
+
+// Food emojis fly up when you press Next
+function popEmoji(el) {
+  const rect = el.getBoundingClientRect();
+  const icons = [0x1F345, 0x1F9C4, 0x1F955, 0x1F34B, 0x1F9C0, 0x1F336];
+  for (let i = 0; i < 3; i++) {
+    const s = document.createElement('span');
+    s.className = 'pop-emoji';
+    s.textContent = String.fromCodePoint(icons[Math.floor(Math.random() * icons.length)]);
+    s.style.left = (rect.left + rect.width * (0.2 + 0.3 * i)) + 'px';
+    s.style.top = rect.top + 'px';
+    s.style.animationDelay = (i * 80) + 'ms';
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 1300);
+  }
+}
+$('next-btn').addEventListener('click', () => { buzz(15); popEmoji($('next-btn')); });
+
+// Adds the new panels to the page once, when it loads
+(function addPanels() {
+  const extras = document.createElement('div');
+  extras.className = 'extras';
+  extras.innerHTML = `<div class='panel' id='nutri-panel'></div><div class='panel' id='ing-panel'></div>`;
+  document.querySelector('#cook .nav-row').insertAdjacentElement('afterend', extras);
+  const timer = document.createElement('div');
+  timer.id = 'timer-box';
+  $('cook-step').insertAdjacentElement('afterend', timer);
+  const chef = document.createElement('div');
+  chef.className = 'panel';
+  chef.id = 'chef-panel';
+  document.querySelector('#finish .nav-row').insertAdjacentElement('beforebegin', chef);
+})();
 </script>
 </body>
 </html>
