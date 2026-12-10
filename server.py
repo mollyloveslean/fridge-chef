@@ -29,14 +29,31 @@ Return ONLY valid JSON, with no other text, in exactly this shape:
       "search_term": "2 or 3 English words to find a photo of this dish",
       "time_minutes": 20,
       "difficulty": "easy",
-      "steps": ["Step 1", "Step 2"],
+      "servings": 2,
+      "calories": 450,
+      "protein_g": 28,
+      "carbs_g": 40,
+      "fat_g": 18,
+      "ingredients": [
+        {"name": "Eggs", "amount": 3, "unit": "pcs"},
+        {"name": "Flour", "amount": 150, "unit": "g"}
+      ],
+      "steps": [
+        {"text": "Whisk 3 eggs with 150 g flour in a bowl.", "timer_minutes": 0},
+        {"text": "Fry the batter for 4 minutes on medium heat.", "timer_minutes": 4}
+      ],
       "plating_tip": "One short tip"
     }
   ]
 }
-Suggest exactly 3 dishes that can be made mostly from the visible ingredients.
-The difficulty must be exactly one of: easy, medium, hard.
-If the photo does not show food, return an empty ingredients list and an empty dishes list.'''
+Rules:
+- Suggest exactly 3 dishes that can be made mostly from the visible ingredients.
+- calories, protein_g, carbs_g and fat_g are estimates PER SERVING, as whole numbers.
+- Every ingredient has an exact amount. The unit must be one of: g, ml, pcs, tbsp, tsp. Use pcs for whole items such as eggs or onions.
+- Every step must name the exact ingredients with their exact amounts, for example: Add 200 g pasta to the boiling water.
+- timer_minutes is the waiting or cooking time of that step in whole minutes, or 0 if the step has no waiting time.
+- The difficulty must be exactly one of: easy, medium, hard.
+- If the photo does not show food, return an empty ingredients list and an empty dishes list.'''
 
 hits = defaultdict(deque)
 daily = {'day': '', 'count': 0}
@@ -100,9 +117,9 @@ def analyze():
 
     prompt = (
         PROMPT
-        + '\nWrite every text value (ingredients, dish names, steps and the plating tip) '
+        + '\nWrite every text value (ingredient names, dish names, steps and the plating tip) '
         + 'in the language with this code: ' + lang + '. '
-        + 'Keep the JSON keys, the difficulty word and the search_term in English.'
+        + 'Keep the JSON keys, the units, the difficulty word and the search_term in English.'
     )
 
     try:
