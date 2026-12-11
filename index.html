@@ -248,6 +248,14 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .auth-card .link-btn{display:block;margin:14px auto 0}
 .auth-card .btn.secondary.wide{margin-top:12px}
 .auth-card #pf-del{color:#c0182f;font-weight:500;font-size:.85rem;margin-top:28px}
+  /* ===== Profile stats ===== */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+.stat{background:var(--bg1);border-radius:14px;padding:12px 6px;text-align:center}
+.stat b{display:block;font-family:var(--font-head);font-size:1.6rem;color:var(--accent-dark)}
+.stat span{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.profile-card .progress{margin-top:4px}
+.page-head{justify-content:space-between}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
@@ -1037,8 +1045,8 @@ const SLEVELS = [
   meBtn.className = 'btn small secondary';
   meBtn.onclick = () => {
     if (!S.user) { renderAuth('signin'); show('auth'); }
-    else { renderProfileEdit(!S.profile); show('profile-edit'); }
-  };
+    else if (!S.profile) { renderProfileEdit(true); show('profile-edit'); }
+    else { openFriend(S.user.id); }  };
   group.append(friendsBtn, meBtn, newBtn);
   navIn.appendChild(group);
 
@@ -1245,12 +1253,13 @@ const SLEVELS = [
     renderRate(row, p, mine);
   }
 
-  async function removePost(p) {
+    async function removePost(p) {
     if (!confirm('Delete this post?')) return;
     const { error } = await sb.from('posts').delete().eq('id', p.id);
     if (error) { toast(error.message); return; }
     S.posts = S.posts.filter(x => x.id !== p.id);
-    renderCommunity();
+    if (document.querySelector('#friend.active')) openFriend(p.user_id);
+    else renderCommunity();
   }
 
   function renderFeed(box) {
@@ -1281,7 +1290,7 @@ const SLEVELS = [
         const a = who(r.id), lv = levelOf(countFor(r.id));
         return `<li class='${r.id === S.user.id ? 'me' : ''}' data-uid='${r.id}'><span class='rank'>${medals[i] || i + 1}</span>${avatar(a)}<div class='grow'><b>${nameOf(a)}</b><br><span class='muted'>${icon(lv)} ${lv.name} &middot; ${r.dishes} ${r.dishes === 1 ? 'dish' : 'dishes'} &middot; ${r.avg ? r.avg.toFixed(1) + ' avg' : 'no ratings'}</span></div><b class='pts'>${r.points}</b></li>`;
       }).join('') + `</ol></div>`;
-    box.querySelectorAll('li[data-uid]').forEach(li => { li.onclick = () => { if (li.dataset.uid !== S.user.id) openFriend(li.dataset.uid); }; });
+    box.querySelectorAll('li[data-uid]').forEach(li => { li.onclick = () => { openFriend(li.dataset.uid); }; });
   }
 
   function personRow(id, actions) {
@@ -1317,21 +1326,60 @@ const SLEVELS = [
     await refresh();
   }
 
-  function openFriend(uid) {
-    const a = who(uid), n = countFor(uid), lv = levelOf(n), next = SLEVELS[SLEVELS.indexOf(lv) + 1];
-    const posts = S.posts.filter(p => p.user_id === uid);
-    let sum = 0, cnt = 0;
-    posts.forEach(p => { const s = postStats(p); sum += s.sum; cnt += s.n; });
-    const pct = next ? Math.round((n - lv.min) / (next.min - lv.min) * 100) : 100;
-    $('friend').innerHTML = `
-      <button class='back-link' id='fr-back'>&larr; Back to community</button>
-      <div class='panel profile-card' style='margin-top:14px'>${avatar(a)}<h2>${nameOf(a)}</h2><p class='muted'>@${esc(a.username)}</p>${a.bio ? `<p>${esc(a.bio)}</p>` : ''}
-        <div class='chef-row'><span class='chef-icon'>${icon(lv)}</span><div><b>${lv.name}</b><p class='muted'>${n} ${n === 1 ? 'dish' : 'dishes'}${cnt ? ' &middot; ' + (sum / cnt).toFixed(1) + ' average rating' : ''}${next ? ' &middot; ' + (next.min - n) + ' more to become ' + next.name : ''}</p></div></div>
-        <div class='progress'><div class='progress-bar' style='width:${pct}%'></div></div></div>
-      <h3 class='sec-title'>Recent dishes</h3><div id='fr-posts'></div>`;
-    posts.slice(0, 10).forEach(p => $('fr-posts').appendChild(postCard(p)));
-    $('fr-back').onclick = () => show('community');
+    async function openFriend(uid) {
+    const isMe = uid === S.user.id;
+    const a = isMe ? S.profile : who(uid);
+    $('friend').innerHTML = `<p class='muted'>Loading&hellip;</p>`;
     show('friend');
+
+    // Load this person's dishes and the ratings on them
+    const po = await sb.from('posts').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(200);
+    const posts = po.data || [];
+    posts.forEach(p => { if (!S.posts.some(x => x.id === p.id)) S.posts.push(p); });
+    const need = posts.filter(p => !S.ratings[p.id]).map(p => p.id);
+    if (need.length) {
+      const rt = await sb.from('ratings').select('*').in('post_id', need);
+      need.forEach(id => { S.ratings[id] = []; });
+      (rt.data || []).forEach(r => S.ratings[r.post_id].push(r));
+    }
+
+    // Numbers for the four boxes
+    let stars = 0, rated = 0;
+    posts.forEach(p => { const s = postStats(p); stars += s.sum; rated += s.n; });
+    const n = posts.length, lv = levelOf(n), next = SLEVELS[SLEVELS.indexOf(lv) + 1];
+    const since = Date.now() - 7 * 864e5;
+    const weekPosts = posts.filter(p => new Date(p.created_at) >= since);
+    let weekStars = 0;
+    weekPosts.forEach(p => { weekStars += postStats(p).sum; });
+    const weekPoints = weekPosts.length * 10 + weekStars * 2;
+    const totalPoints = n * 10 + stars * 2;
+    const pct = next ? Math.round((n - lv.min) / (next.min - lv.min) * 100) : 100;
+    const joined = a.created_at ? new Date(a.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
+    const left = next ? next.min - n : 0;
+
+    $('friend').innerHTML = `
+      <div class='page-head'><button class='back-link' id='fr-back'>&larr; Back to community</button>${isMe ? `<button class='btn small secondary' id='fr-edit'>Edit profile</button>` : ''}</div>
+      <div class='panel profile-card'>${avatar(a)}<h2>${nameOf(a)}</h2>
+        <p class='muted'>@${esc(a.username)}${joined ? ' &middot; cooking since ' + joined : ''}</p>${a.bio ? `<p>${esc(a.bio)}</p>` : ''}
+        <div class='chef-row'><span class='chef-icon'>${icon(lv)}</span><div><b>${lv.name}</b><p class='muted'>${next ? left + (left === 1 ? ' more dish' : ' more dishes') + ' to become ' + next.name : 'Top level reached!'}</p></div></div>
+        <div class='progress'><div class='progress-bar' style='width:${pct}%'></div></div>
+        <div class='stats'>
+          <div class='stat'><b>${weekPoints}</b><span>Points this week</span></div>
+          <div class='stat'><b>${totalPoints}</b><span>All-time points</span></div>
+          <div class='stat'><b>${n}</b><span>${n === 1 ? 'Dish' : 'Dishes'}</span></div>
+          <div class='stat'><b>${rated ? (stars / rated).toFixed(1) : '-'}</b><span>Avg rating</span></div>
+        </div></div>
+      <h3 class='sec-title'>${isMe ? 'Dishes you cooked' : 'Dishes ' + esc(a.display_name || a.username) + ' cooked'}</h3>
+      <div id='fr-posts'></div>`;
+
+    const list = $('fr-posts');
+    if (!posts.length) {
+      list.innerHTML = `<div class='panel empty'>${isMe ? 'You have not posted a dish yet. Finish a recipe and press Post to my friends.' : 'No dishes posted yet.'}</div>`;
+    } else {
+      posts.forEach(p => list.appendChild(postCard(p)));
+    }
+    $('fr-back').onclick = () => openCommunity();
+    if (isMe) $('fr-edit').onclick = () => { renderProfileEdit(false); show('profile-edit'); };
   }
 
   // ---------- sharing a finished dish ----------
