@@ -119,8 +119,20 @@ def ask_ai(image_bytes, mime, prompt):
                 response = client.models.generate_content(
                     model=model,
                     contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime), prompt],
-                    config=types.GenerateContentConfig(response_mime_type='application/json'),
-                )
+                    response = client.models.generate_content(
+    model=model,
+    contents=[
+        types.Part.from_bytes(data=image_bytes, mime_type=mime),
+        prompt
+    ],
+    config=types.GenerateContentConfig(
+        response_mime_type='application/json',
+        thinking_config=types.ThinkingConfig(
+            thinking_level='LOW'
+        ),
+        max_output_tokens=8192,
+    ),
+)
                 data = json.loads(response.text)
                 print('Answered by', model, flush=True)
                 return data
