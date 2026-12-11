@@ -117,19 +117,10 @@ def ask_ai(image_bytes, mime, prompt):
         for attempt in range(2):
             try:
                 response = client.models.generate_content(
-    model=model,
-    contents=[
-        types.Part.from_bytes(data=image_bytes, mime_type=mime),
-        prompt
-    ],
-    config=types.GenerateContentConfig(
-        response_mime_type='application/json',
-        thinking_config=types.ThinkingConfig(
-            thinking_level='LOW'
-        ),
-        max_output_tokens=8192,
-    ),
-)
+                    model=model,
+                    contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime), prompt],
+                    config=types.GenerateContentConfig(response_mime_type='application/json'),
+                )
                 data = json.loads(response.text)
                 print('Answered by', model, flush=True)
                 return data
