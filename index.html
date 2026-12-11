@@ -190,6 +190,57 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .chef-row p{margin:2px 0 0;font-size:.9rem}
 .levelup{display:inline-block;margin-left:8px;padding:3px 9px;border-radius:999px;background:linear-gradient(145deg,var(--accent2),var(--accent));color:#fff;font-size:.7rem;font-weight:800;animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
 @media(max-width:600px){.extras{grid-template-columns:1fr}}
+  /* ===== Social pack ===== */
+.nav-group{display:flex;gap:8px;align-items:center}
+.nav-in{gap:8px}
+@media(max-width:600px){.nav-group .btn.small{padding:8px 10px;font-size:.8rem}.brand-link{font-size:1.05rem}.logo-mark{width:32px;height:32px}}
+.auth-card{max-width:460px;margin:20px auto;background:var(--card);border-radius:var(--radius);padding:28px;box-shadow:var(--shadow)}
+.auth-card h2{font-size:1.8rem;margin-bottom:6px}
+.auth-card label{display:block;margin:16px 0 0;font-size:.85rem;font-weight:600;color:var(--muted)}
+.auth-card input,.auth-card textarea,.panel input{display:block;width:100%;margin-top:6px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg1);color:var(--ink);font:500 1rem var(--font-body)}
+.auth-card .btn.wide{margin-top:18px}
+.auth-card .error{margin-top:14px}
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;border-radius:50%;font-size:1.5rem;flex-shrink:0}
+.avatar-preview{display:flex;justify-content:center;margin:14px 0 4px}
+.avatar-preview .avatar,.profile-card .avatar{width:84px;height:84px;font-size:2.8rem}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.pick button{width:42px;height:42px;border-radius:12px;border:2px solid transparent;background:var(--bg1);font-size:1.4rem;cursor:pointer}
+.pick button[data-t]{border-radius:50%}
+.pick button.on{border-color:var(--ink)}
+.tabs{display:flex;gap:8px;margin:18px 0}
+.tabs button{flex:1;padding:12px;border:none;border-radius:14px;background:var(--card);color:var(--ink);font:600 .95rem var(--font-body);cursor:pointer;box-shadow:var(--shadow)}
+.tabs button.on{background:linear-gradient(145deg,var(--accent2),var(--accent));color:#fff}
+.dot{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:#e71d36;color:#fff;font-size:.75rem}
+.post-head{display:flex;gap:12px;align-items:center}
+.lvl{font-size:.8rem;font-weight:600;color:var(--accent-dark)}
+.post-dish{display:flex;gap:14px;align-items:center;margin-top:14px}
+.post-emoji{font-size:2.6rem}
+.post-dish h3{font-size:1.2rem;margin-bottom:8px}
+.post-note{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--bg1)}
+.rate-row{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.stars{display:flex}
+.star{background:none;border:none;font-size:1.7rem;line-height:1;color:var(--line);cursor:pointer;padding:2px;transition:transform .15s}
+.star.on{color:#ffb400}
+.star:disabled{cursor:default}
+.star:not(:disabled):hover{transform:scale(1.2)}
+.rate-row .del{margin-left:auto;color:#c0182f}
+.board,.people{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.board li,.people li{display:flex;align-items:center;gap:12px;padding:10px;border-radius:14px;cursor:pointer}
+.board li:hover,.people li:hover{background:var(--line)}
+.board li.me{background:rgba(255,159,28,.15)}
+.rank{width:30px;text-align:center;font-weight:800;font-size:1.2rem}
+.grow{flex:1;min-width:0}
+.pts{font-family:var(--font-head);font-size:1.4rem;color:var(--accent-dark)}
+.add-row{display:flex;gap:10px;align-items:center}
+.add-row input{margin:0;flex:1;width:auto}
+.small{font-size:.85rem}
+.empty{text-align:center;color:var(--muted)}
+.profile-card{text-align:center}
+.profile-card h2{margin:12px 0 2px}
+.chef-row{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.chef-icon{font-size:2.4rem}
+.profile-card .chef-row{justify-content:center;text-align:left;margin-top:14px}
+.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg1);padding:12px 18px;border-radius:14px;font-weight:600;box-shadow:var(--shadow);animation:rise .4s ease}
 </style>
 </head>
 <body>
@@ -898,6 +949,424 @@ $('next-btn').addEventListener('click', () => { buzz(15); popEmoji($('next-btn')
   chef.className = 'panel';
   chef.id = 'chef-panel';
   document.querySelector('#finish .nav-row').insertAdjacentElement('beforebegin', chef);
+})();
+</script>
+  <script src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2'></script>
+<script>
+// ===== Social pack: profiles, friends, feed and leaderboard =====
+// Paste your Project URL and your anon (publishable) key between the quotes.
+const SUPABASE_URL = 'https://zoinrtdazesrzteqvwmh.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_VgPMbTba68ukpQnUtIPJyw_0a8UD3qV';
+
+const THEMES = {
+  orange: ['#ff6b35', '#ff9f1c', '#e5531d'],
+  pink: ['#ec4899', '#f9a8d4', '#be185d'],
+  green: ['#16a34a', '#4ade80', '#15803d'],
+  blue: ['#2563eb', '#60a5fa', '#1d4ed8'],
+  purple: ['#7c3aed', '#c084fc', '#6d28d9'],
+  red: ['#dc2626', '#fb7185', '#b91c1c']
+};
+const AVATARS = [0x1F373, 0x1F355, 0x1F354, 0x1F32E, 0x1F363, 0x1F35C, 0x1F951, 0x1F353, 0x1F369, 0x1F9C1, 0x1F957, 0x1F35D, 0x1F336, 0x1F34B, 0x1F950, 0x1F9C0].map(c => String.fromCodePoint(c));
+const SLEVELS = [
+  { min: 0, name: 'Kitchen Rookie', icon: 0x1F95A },
+  { min: 2, name: 'Home Cook', icon: 0x1F373 },
+  { min: 5, name: 'Sous Chef', icon: 0x1F525 },
+  { min: 10, name: 'Head Chef', icon: 0x1F451 }
+];
+
+(function () {
+  if (!SUPABASE_URL || !SUPABASE_KEY || !window.supabase) return; // social stays off until it is set up
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const S = { user: null, profile: null, friends: [], incoming: [], outgoing: [], people: {}, posts: [], ratings: {}, tab: 'feed' };
+
+  // ---------- small helpers ----------
+  const esc = s => { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+  const ago = iso => {
+    const m = Math.max(1, Math.round((Date.now() - new Date(iso)) / 60000));
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    return h < 24 ? h + ' h ago' : Math.round(h / 24) + ' d ago';
+  };
+  const themeOf = k => (THEMES[k] ? k : 'orange');
+  const emojiOf = e => (AVATARS.includes(e) ? e : AVATARS[0]);
+  const levelOf = n => { let l = SLEVELS[0]; SLEVELS.forEach(x => { if (n >= x.min) l = x; }); return l; };
+  const icon = l => String.fromCodePoint(l.icon);
+  const toast = msg => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
+  const avatar = p => { const t = THEMES[themeOf(p.color)]; return `<span class='avatar' style='background:linear-gradient(145deg,${t[1]},${t[0]})'>${esc(emojiOf(p.avatar_emoji))}</span>`; };
+  const who = id => S.people[id] || { id, username: 'unknown', display_name: 'Unknown', avatar_emoji: '', color: 'orange', bio: '' };
+  const nameOf = p => esc(p.display_name || p.username);
+  const postStats = p => {
+    const rs = S.ratings[p.id] || [];
+    const sum = rs.reduce((a, r) => a + r.stars, 0);
+    return { n: rs.length, sum, avg: rs.length ? sum / rs.length : 0, mine: rs.find(r => r.rater === S.user.id) };
+  };
+  const countFor = uid => S.posts.filter(p => p.user_id === uid).length;
+
+  function applyTheme(key) {
+    const t = THEMES[themeOf(key)], r = document.documentElement.style;
+    r.setProperty('--accent', t[0]);
+    r.setProperty('--accent2', t[1]);
+    r.setProperty('--accent-dark', t[2]);
+  }
+
+  // ---------- screens and buttons ----------
+  ['auth', 'profile-edit', 'community', 'friend'].forEach(id => {
+    const s = document.createElement('section');
+    s.id = id;
+    s.className = 'screen';
+    document.querySelector('main').appendChild(s);
+  });
+
+  const navIn = document.querySelector('.nav-in');
+  const newBtn = navIn.querySelector('.btn');
+  const group = document.createElement('div');
+  group.className = 'nav-group';
+  const friendsBtn = document.createElement('button');
+  friendsBtn.className = 'btn small secondary';
+  friendsBtn.textContent = 'Friends';
+  friendsBtn.onclick = () => openCommunity();
+  const meBtn = document.createElement('button');
+  meBtn.id = 'nav-me';
+  meBtn.className = 'btn small secondary';
+  meBtn.onclick = () => {
+    if (!S.user) { renderAuth('signin'); show('auth'); }
+    else { renderProfileEdit(!S.profile); show('profile-edit'); }
+  };
+  group.append(friendsBtn, meBtn, newBtn);
+  navIn.appendChild(group);
+
+  const sharePanel = document.createElement('div');
+  sharePanel.className = 'panel';
+  sharePanel.id = 'share-panel';
+  document.querySelector('#finish .nav-row').insertAdjacentElement('beforebegin', sharePanel);
+
+  function renderNavChip() {
+    meBtn.textContent = !S.user ? 'Sign in' : (S.profile ? emojiOf(S.profile.avatar_emoji) + ' ' + (S.profile.display_name || S.profile.username) : 'Finish profile');
+  }
+
+  // ---------- sign in and sign up ----------
+  function renderAuth(mode) {
+    const up = mode === 'signup';
+    $('auth').innerHTML = `
+      <div class='auth-card'>
+        <h2>${up ? 'Create your account' : 'Welcome back'}</h2>
+        <p class='muted'>${up ? 'Join your friends, share your dishes and climb the leaderboard.' : 'Sign in to see your friends and your dishes.'}</p>
+        <label>Email<input id='au-email' type='email' autocomplete='email'></label>
+        <label>Password<input id='au-pass' type='password' autocomplete='${up ? 'new-password' : 'current-password'}' placeholder='At least 6 characters'></label>
+        <p class='error' id='au-error'></p>
+        <button class='btn wide' id='au-go'>${up ? 'Create account' : 'Sign in'}</button>
+        <button class='link-btn' id='au-switch'>${up ? 'I already have an account' : 'New here? Create an account'}</button>
+      </div>`;
+    $('au-switch').onclick = () => renderAuth(up ? 'signin' : 'signup');
+    $('au-go').onclick = async () => {
+      const email = $('au-email').value.trim(), password = $('au-pass').value;
+      const err = $('au-error');
+      err.classList.remove('show');
+      const { data, error } = up ? await sb.auth.signUp({ email, password }) : await sb.auth.signInWithPassword({ email, password });
+      if (error) { err.textContent = error.message; err.classList.add('show'); return; }
+      if (up && !data.session) { err.textContent = 'Check your email to confirm your account, then sign in.'; err.classList.add('show'); }
+    };
+  }
+
+  async function onSession(session) {
+    S.user = session ? session.user : null;
+    S.profile = null;
+    if (S.user) {
+      const { data } = await sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle();
+      S.profile = data;
+    }
+    applyTheme(S.profile ? S.profile.color : 'orange');
+    renderNavChip();
+    renderShare();
+    if (S.user && document.querySelector('#auth.active')) {
+      if (S.profile) await openCommunity();
+      else { renderProfileEdit(true); show('profile-edit'); }
+    } else if (!S.user && document.querySelector('#community.active, #friend.active, #profile-edit.active')) {
+      show('home');
+    }
+  }
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') setTimeout(() => onSession(session), 0);
+  });
+  sb.auth.getSession().then(({ data }) => onSession(data.session));
+
+  // ---------- profile ----------
+  function renderProfileEdit(first) {
+    const p = S.profile || { username: '', display_name: '', avatar_emoji: AVATARS[0], color: 'orange', bio: '' };
+    $('profile-edit').innerHTML = `
+      <div class='auth-card'>
+        <h2>${first ? 'Create your profile' : 'Your profile'}</h2>
+        <p class='muted'>${first ? 'Pick a username your friends can search for.' : 'Change how your friends see you.'}</p>
+        <div class='avatar-preview' id='pf-prev'></div>
+        <label>Username<input id='pf-user' maxlength='20' autocapitalize='none' ${first ? '' : 'disabled'}></label>
+        <label>Display name<input id='pf-name' maxlength='30'></label>
+        <label>Avatar</label>
+        <div class='pick' id='pf-avatars'>${AVATARS.map(e => `<button data-e='${e}'>${e}</button>`).join('')}</div>
+        <label>Color</label>
+        <div class='pick' id='pf-themes'>${Object.keys(THEMES).map(k => `<button data-t='${k}' aria-label='${k}' style='background:linear-gradient(145deg,${THEMES[k][1]},${THEMES[k][0]})'></button>`).join('')}</div>
+        <label>Bio<textarea id='pf-bio' maxlength='140' rows='2' placeholder='What do you love to cook?'></textarea></label>
+        <p class='error' id='pf-error'></p>
+        <button class='btn wide' id='pf-save'>${first ? 'Create profile' : 'Save'}</button>
+        ${first ? '' : `<button class='btn secondary wide' id='pf-out'>Sign out</button><button class='link-btn' id='pf-del'>Delete my profile and dishes</button>`}
+      </div>`;
+    $('pf-user').value = p.username;
+    $('pf-name').value = p.display_name;
+    $('pf-bio').value = p.bio;
+    const sel = { e: emojiOf(p.avatar_emoji), t: themeOf(p.color) };
+    const mark = () => {
+      $('pf-avatars').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.e === sel.e));
+      $('pf-themes').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === sel.t));
+      $('pf-prev').innerHTML = avatar({ avatar_emoji: sel.e, color: sel.t });
+    };
+    $('pf-avatars').onclick = e => { const b = e.target.closest('button'); if (b) { sel.e = b.dataset.e; mark(); } };
+    $('pf-themes').onclick = e => { const b = e.target.closest('button'); if (b) { sel.t = b.dataset.t; mark(); } };
+    mark();
+    $('pf-save').onclick = async () => {
+      const row = {
+        id: S.user.id,
+        username: first ? $('pf-user').value.trim().toLowerCase() : p.username,
+        display_name: $('pf-name').value.trim().slice(0, 30),
+        avatar_emoji: sel.e,
+        color: sel.t,
+        bio: $('pf-bio').value.trim().slice(0, 140)
+      };
+      const err = $('pf-error');
+      err.classList.remove('show');
+      if (!/^[a-z0-9_]{3,20}$/.test(row.username)) { err.textContent = 'Username: 3 to 20 letters, numbers or underscores.'; err.classList.add('show'); return; }
+      const res = first ? await sb.from('profiles').insert(row) : await sb.from('profiles').update(row).eq('id', S.user.id);
+      if (res.error) { err.textContent = res.error.code === '23505' ? 'That username is taken. Try another.' : res.error.message; err.classList.add('show'); return; }
+      S.profile = row;
+      applyTheme(row.color);
+      renderNavChip();
+      renderShare();
+      toast('Profile saved');
+      await openCommunity();
+    };
+    if (!first) {
+      $('pf-out').onclick = () => sb.auth.signOut();
+      $('pf-del').onclick = async () => {
+        if (!confirm('Delete your profile, your dishes and your friendships? This cannot be undone.')) return;
+        await sb.from('profiles').delete().eq('id', S.user.id);
+        await sb.auth.signOut();
+        toast('Your profile was deleted');
+      };
+    }
+  }
+
+  // ---------- loading data ----------
+  async function loadData() {
+    const me = S.user.id;
+    const fr = await sb.from('friendships').select('*');
+    S.friends = []; S.incoming = []; S.outgoing = [];
+    const ids = new Set([me]);
+    (fr.data || []).forEach(r => {
+      const other = r.requester === me ? r.addressee : r.requester;
+      ids.add(other);
+      if (r.status === 'accepted') S.friends.push({ id: r.id, other });
+      else if (r.addressee === me) S.incoming.push({ id: r.id, other });
+      else S.outgoing.push({ id: r.id, other });
+    });
+    const [pr, po] = await Promise.all([
+      sb.from('profiles').select('*').in('id', [...ids]),
+      sb.from('posts').select('*').order('created_at', { ascending: false }).limit(300)
+    ]);
+    S.people = {};
+    (pr.data || []).forEach(p => { S.people[p.id] = p; });
+    S.posts = po.data || [];
+    S.ratings = {};
+    if (S.posts.length) {
+      const rt = await sb.from('ratings').select('*').in('post_id', S.posts.map(p => p.id));
+      (rt.data || []).forEach(r => { (S.ratings[r.post_id] = S.ratings[r.post_id] || []).push(r); });
+    }
+  }
+  const refresh = async () => { await loadData(); renderCommunity(); };
+
+  async function openCommunity() {
+    if (!S.user) { renderAuth('signin'); show('auth'); return; }
+    if (!S.profile) { renderProfileEdit(true); show('profile-edit'); return; }
+    $('community').innerHTML = `<p class='muted'>Loading&hellip;</p>`;
+    show('community');
+    await loadData();
+    renderCommunity();
+  }
+
+  // ---------- community: feed, leaderboard, friends ----------
+  function renderCommunity() {
+    const pend = S.incoming.length;
+    $('community').innerHTML = `
+      <div class='page-head'><div><h2 class='page-title'>Community</h2><p class='muted'>Cook, share and see who makes the best dishes.</p></div></div>
+      <div class='tabs'>
+        <button data-tab='feed' class='${S.tab === 'feed' ? 'on' : ''}'>Feed</button>
+        <button data-tab='board' class='${S.tab === 'board' ? 'on' : ''}'>Leaderboard</button>
+        <button data-tab='friends' class='${S.tab === 'friends' ? 'on' : ''}'>Friends${pend ? ` <b class='dot'>${pend}</b>` : ''}</button>
+      </div>
+      <div id='tab-body'></div>`;
+    document.querySelectorAll('#community [data-tab]').forEach(b => { b.onclick = () => { S.tab = b.dataset.tab; renderCommunity(); }; });
+    ({ feed: renderFeed, board: renderBoard, friends: renderFriends })[S.tab]($('tab-body'));
+  }
+
+  function postCard(p) {
+    const a = who(p.user_id), mine = p.user_id === S.user.id, lv = levelOf(countFor(p.user_id));
+    const el = document.createElement('article');
+    el.className = 'panel post';
+    el.innerHTML = `
+      <div class='post-head'>${avatar(a)}<div><b>${nameOf(a)}</b> <span class='muted'>@${esc(a.username)}</span><br><span class='lvl'>${icon(lv)} ${lv.name}</span> <span class='muted'>&middot; ${ago(p.created_at)}</span></div></div>
+      <div class='post-dish'><span class='post-emoji'>${esc(p.emoji)}</span><div><h3>${esc(p.dish_name)}</h3>
+        <div class='badges'>${p.time_minutes ? `<span class='badge'>${p.time_minutes} min</span>` : ''}${p.calories ? `<span class='badge kcal'>${p.calories} kcal</span>` : ''}${p.protein_g ? `<span class='badge prot'>${p.protein_g} g protein</span>` : ''}</div></div></div>
+      ${p.note ? `<p class='post-note'>${esc(p.note)}</p>` : ''}
+      <div class='rate-row'></div>`;
+    renderRate(el.querySelector('.rate-row'), p, mine);
+    return el;
+  }
+
+  function renderRate(row, p, mine) {
+    const st = postStats(p);
+    const stars = [1, 2, 3, 4, 5].map(n => `<button class='star ${st.mine && st.mine.stars >= n ? 'on' : ''}' data-n='${n}' ${mine ? 'disabled' : ''} aria-label='${n} stars'>&#9733;</button>`).join('');
+    row.innerHTML = `<div class='stars'>${stars}</div><span class='muted'>${st.n ? st.avg.toFixed(1) + ' (' + st.n + ')' : (mine ? 'No ratings yet' : 'Rate this dish')}</span>${mine ? `<button class='link-btn del'>Delete</button>` : ''}`;
+    row.querySelectorAll('.star').forEach(b => { b.onclick = () => rate(p, Number(b.dataset.n), row, mine); });
+    const del = row.querySelector('.del');
+    if (del) del.onclick = () => removePost(p);
+  }
+
+  async function rate(p, n, row, mine) {
+    const existing = postStats(p).mine;
+    const res = existing
+      ? await sb.from('ratings').update({ stars: n }).eq('post_id', p.id).eq('rater', S.user.id)
+      : await sb.from('ratings').insert({ post_id: p.id, rater: S.user.id, stars: n });
+    if (res.error) { toast(res.error.message); return; }
+    S.ratings[p.id] = (S.ratings[p.id] || []).filter(r => r.rater !== S.user.id).concat([{ post_id: p.id, rater: S.user.id, stars: n }]);
+    renderRate(row, p, mine);
+  }
+
+  async function removePost(p) {
+    if (!confirm('Delete this post?')) return;
+    const { error } = await sb.from('posts').delete().eq('id', p.id);
+    if (error) { toast(error.message); return; }
+    S.posts = S.posts.filter(x => x.id !== p.id);
+    renderCommunity();
+  }
+
+  function renderFeed(box) {
+    if (!S.posts.length) {
+      box.innerHTML = `<div class='panel empty'>No dishes yet. Finish a recipe and press Post to my friends, or add friends in the Friends tab.</div>`;
+      return;
+    }
+    box.innerHTML = '';
+    S.posts.slice(0, 40).forEach(p => box.appendChild(postCard(p)));
+  }
+
+  function renderBoard(box) {
+    const since = Date.now() - 7 * 864e5;
+    const week = S.posts.filter(p => new Date(p.created_at) >= since);
+    const ids = [S.user.id, ...S.friends.map(f => f.other)];
+    const rows = ids.map(id => {
+      const mine = week.filter(p => p.user_id === id);
+      let stars = 0, rated = 0;
+      mine.forEach(p => { const s = postStats(p); stars += s.sum; rated += s.n; });
+      return { id, dishes: mine.length, avg: rated ? stars / rated : 0, points: mine.length * 10 + stars * 2 };
+    }).sort((a, b) => b.points - a.points || b.avg - a.avg);
+    const medals = ['&#129351;', '&#129352;', '&#129353;'];
+    const top = week.map(p => ({ p, s: postStats(p) })).filter(x => x.s.n).sort((a, b) => b.s.avg - a.s.avg || b.s.n - a.s.n)[0];
+    box.innerHTML =
+      (top ? `<div class='panel'><span class='label'>Dish of the week</span><div class='post-dish'><span class='post-emoji'>${esc(top.p.emoji)}</span><div><h3>${esc(top.p.dish_name)}</h3><p class='muted'>by ${nameOf(who(top.p.user_id))} &middot; ${top.s.avg.toFixed(1)} stars from ${top.s.n} ${top.s.n === 1 ? 'friend' : 'friends'}</p></div></div></div>` : '') +
+      `<div class='panel'><span class='label'>This week &middot; 10 points per dish, 2 per star</span><ol class='board'>` +
+      rows.map((r, i) => {
+        const a = who(r.id), lv = levelOf(countFor(r.id));
+        return `<li class='${r.id === S.user.id ? 'me' : ''}' data-uid='${r.id}'><span class='rank'>${medals[i] || i + 1}</span>${avatar(a)}<div class='grow'><b>${nameOf(a)}</b><br><span class='muted'>${icon(lv)} ${lv.name} &middot; ${r.dishes} ${r.dishes === 1 ? 'dish' : 'dishes'} &middot; ${r.avg ? r.avg.toFixed(1) + ' avg' : 'no ratings'}</span></div><b class='pts'>${r.points}</b></li>`;
+      }).join('') + `</ol></div>`;
+    box.querySelectorAll('li[data-uid]').forEach(li => { li.onclick = () => { if (li.dataset.uid !== S.user.id) openFriend(li.dataset.uid); }; });
+  }
+
+  function personRow(id, actions) {
+    const a = who(id), lv = levelOf(countFor(id));
+    return `<li data-uid='${id}'>${avatar(a)}<div class='grow'><b>${nameOf(a)}</b> <span class='muted'>@${esc(a.username)}</span><br><span class='muted'>${icon(lv)} ${lv.name}</span></div>${actions}</li>`;
+  }
+
+  function renderFriends(box) {
+    box.innerHTML = `
+      <div class='panel'><span class='label'>Add a friend by username</span>
+        <div class='add-row'><input id='fr-name' placeholder='username' autocapitalize='none'><button class='btn small' id='fr-add'>Add</button></div>
+        <p class='muted small' id='fr-msg'></p></div>
+      ${S.incoming.length ? `<div class='panel'><span class='label'>Requests</span><ul class='people'>${S.incoming.map(r => personRow(r.other, `<button class='btn small' data-acc='${r.id}'>Accept</button><button class='btn small secondary' data-del='${r.id}'>Decline</button>`)).join('')}</ul></div>` : ''}
+      ${S.outgoing.length ? `<div class='panel'><span class='label'>Sent requests</span><ul class='people'>${S.outgoing.map(r => personRow(r.other, `<button class='btn small secondary' data-del='${r.id}'>Cancel</button>`)).join('')}</ul></div>` : ''}
+      <div class='panel'><span class='label'>Your friends (${S.friends.length})</span>${S.friends.length ? `<ul class='people'>${S.friends.map(f => personRow(f.other, `<span>&rarr;</span>`)).join('')}</ul>` : `<p class='muted'>No friends yet. Ask a friend for their username and add them above.</p>`}</div>`;
+    $('fr-add').onclick = addFriend;
+    box.querySelectorAll('[data-acc]').forEach(b => { b.onclick = async e => { e.stopPropagation(); await sb.from('friendships').update({ status: 'accepted' }).eq('id', b.dataset.acc); await refresh(); }; });
+    box.querySelectorAll('[data-del]').forEach(b => { b.onclick = async e => { e.stopPropagation(); await sb.from('friendships').delete().eq('id', b.dataset.del); await refresh(); }; });
+    box.querySelectorAll('.people li').forEach(li => { li.onclick = () => { if (S.friends.some(f => f.other === li.dataset.uid)) openFriend(li.dataset.uid); }; });
+  }
+
+  async function addFriend() {
+    const name = $('fr-name').value.trim().toLowerCase().replace(/^@/, '');
+    const msg = $('fr-msg');
+    if (!name) return;
+    const { data, error } = await sb.rpc('find_profile', { uname: name });
+    const found = data && data[0];
+    if (error || !found) { msg.textContent = 'I could not find that username.'; return; }
+    if (found.id === S.user.id) { msg.textContent = 'That is you!'; return; }
+    const ins = await sb.from('friendships').insert({ requester: S.user.id, addressee: found.id });
+    if (ins.error) { msg.textContent = ins.error.code === '23505' ? 'A request with this person already exists.' : ins.error.message; return; }
+    toast('Request sent to @' + found.username);
+    await refresh();
+  }
+
+  function openFriend(uid) {
+    const a = who(uid), n = countFor(uid), lv = levelOf(n), next = SLEVELS[SLEVELS.indexOf(lv) + 1];
+    const posts = S.posts.filter(p => p.user_id === uid);
+    let sum = 0, cnt = 0;
+    posts.forEach(p => { const s = postStats(p); sum += s.sum; cnt += s.n; });
+    const pct = next ? Math.round((n - lv.min) / (next.min - lv.min) * 100) : 100;
+    $('friend').innerHTML = `
+      <button class='back-link' id='fr-back'>&larr; Back to community</button>
+      <div class='panel profile-card' style='margin-top:14px'>${avatar(a)}<h2>${nameOf(a)}</h2><p class='muted'>@${esc(a.username)}</p>${a.bio ? `<p>${esc(a.bio)}</p>` : ''}
+        <div class='chef-row'><span class='chef-icon'>${icon(lv)}</span><div><b>${lv.name}</b><p class='muted'>${n} ${n === 1 ? 'dish' : 'dishes'}${cnt ? ' &middot; ' + (sum / cnt).toFixed(1) + ' average rating' : ''}${next ? ' &middot; ' + (next.min - n) + ' more to become ' + next.name : ''}</p></div></div>
+        <div class='progress'><div class='progress-bar' style='width:${pct}%'></div></div></div>
+      <h3 class='sec-title'>Recent dishes</h3><div id='fr-posts'></div>`;
+    posts.slice(0, 10).forEach(p => $('fr-posts').appendChild(postCard(p)));
+    $('fr-back').onclick = () => show('community');
+    show('friend');
+  }
+
+  // ---------- sharing a finished dish ----------
+  function renderShare() {
+    if (!S.user || !S.profile) {
+      sharePanel.innerHTML = `<span class='label'>Compete with friends</span><p class='muted'>Sign in to share this dish with your friends and earn points.</p><button class='btn small' id='sh-in' style='margin-top:12px'>Sign in or create an account</button>`;
+      $('sh-in').onclick = () => { renderAuth('signup'); show('auth'); };
+      return;
+    }
+    sharePanel.innerHTML = `<span class='label'>Share with your friends</span><input id='sh-note' maxlength='200' placeholder='Add a note (optional)'><button class='btn' id='sh-go' style='margin-top:12px'>Post to my friends</button>`;
+    $('sh-go').onclick = postDish;
+  }
+
+  async function postDish() {
+    const d = currentDish, btn = $('sh-go');
+    btn.disabled = true;
+    const row = {
+      user_id: S.user.id,
+      dish_name: String(d.name).slice(0, 80),
+      emoji: String(d.emoji || String.fromCodePoint(0x1F37D)).slice(0, 8),
+      difficulty: String(d.difficulty || 'easy').slice(0, 20),
+      time_minutes: Number(d.time_minutes) || null,
+      calories: Number(d.calories) || null,
+      protein_g: Number(d.protein_g) || null,
+      note: ($('sh-note').value || '').trim().slice(0, 200)
+    };
+    const { error } = await sb.from('posts').insert(row);
+    if (error) {
+      btn.disabled = false;
+      toast(error.message.includes('limit') ? 'Daily post limit reached. Come back tomorrow!' : error.message);
+      return;
+    }
+    sharePanel.innerHTML = `<span class='label'>Shared!</span><p>Your friends can now see and rate this dish.</p><button class='btn small' id='sh-open' style='margin-top:12px'>See the leaderboard</button>`;
+    $('sh-open').onclick = () => { S.tab = 'board'; openCommunity(); };
+  }
+
+  // Show the share box every time a dish is finished
+  const baseFinish = showFinish;
+  showFinish = function () { baseFinish(); renderShare(); };
+
+  renderNavChip();
+  renderShare();
 })();
 </script>
 </body>
