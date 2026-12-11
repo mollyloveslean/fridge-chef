@@ -12,10 +12,21 @@ app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024  # 8 MB upload limit
 
 client = genai.Client(api_key=os.environ['GEMINI_API_KEY'])
-MODEL = os.environ.get('GEMINI_MODEL', 'gemini-4-hydrogen')
+
+# Models in the order they are tried. The biggest free daily limits come first.
+# Check each name in AI Studio and fix it here if it is not exactly right.
+# You can also set GEMINI_MODELS on Render, with names separated by commas.
+DEFAULT_MODELS = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+]
+MODELS = [m.strip() for m in os.environ.get('GEMINI_MODELS', ','.join(DEFAULT_MODELS)).split(',') if m.strip()]
 
 MAX_PER_HOUR = 12   # photos per visitor per hour
-DAILY_LIMIT = 300   # photos for the whole app per day
+DAILY_LIMIT = 400   # photos for the whole app per day
 ALLOWED_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'}
 
 PROMPT = '''Look at this photo of food ingredients.
@@ -57,6 +68,11 @@ Rules:
 
 hits = defaultdict(deque)
 daily = {'day': '', 'count': 0}
+exhausted = {}  # model name -> the day it ran out of free requests
+
+
+def today():
+    return time.strftime('%Y-%m-%d')
 
 
 def visitor_is_over_limit(ip):
@@ -64,21 +80,68 @@ def visitor_is_over_limit(ip):
     recent = hits[ip]
     while recent and now - recent[0] > 3600:
         recent.popleft()
-    if len(recent) >= MAX_PER_HOUR=60
+    if len(recent) >= MAX_PER_HOUR:
         return True
     recent.append(now)
     return False
 
 
 def app_is_over_daily_limit():
-    today = time.strftime('%Y-%m-%d')
-    if daily['day'] != today:
-        daily['day'] = today
+    if daily['day'] != today():
+        daily['day'] = today()
         daily['count'] = 0
     if daily['count'] >= DAILY_LIMIT:
         return True
     daily['count'] += 1
     return False
+
+
+def is_busy(text):
+    return '503' in text or 'UNAVAILABLE' in text or 'high demand' in text
+
+
+def is_out_of_requests(text):
+    return '429' in text or 'RESOURCE_EXHAUSTED' in text or 'quota' in text.lower()
+
+
+def is_wrong_model(text):
+    return '404' in text or 'NOT_FOUND' in text or 'not found' in text.lower()
+
+
+def ask_ai(image_bytes, mime, prompt):
+    # Tries each model in order. Busy: wait and retry once. Out of requests: skip it for today.
+    last_error = None
+    for model in MODELS:
+        if exhausted.get(model) == today():
+            continue
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model,
+                    contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime), prompt],
+                    config=types.GenerateContentConfig(response_mime_type='application/json'),
+                )
+                data = json.loads(response.text)
+                print('Answered by', model, flush=True)
+                return data
+            except json.JSONDecodeError as error:
+                last_error = error
+                break  # strange answer: try the next model
+            except Exception as error:
+                last_error = error
+                text = str(error)
+                print('Model', model, 'failed:', text[:160], flush=True)
+                if is_out_of_requests(text):
+                    exhausted[model] = today()
+                    break
+                if is_wrong_model(text):
+                    exhausted[model] = today()  # wrong name: skip it until tomorrow
+                    break
+                if is_busy(text) and attempt == 0:
+                    time.sleep(2)
+                    continue
+                break
+    raise last_error or RuntimeError('No model is available right now.')
 
 
 @app.get('/')
@@ -123,12 +186,7 @@ def analyze():
     )
 
     try:
-        response = client.models.generate_content(
-            model=MODEL,
-            contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime), prompt],
-            config=types.GenerateContentConfig(response_mime_type='application/json'),
-        )
-        return jsonify(json.loads(response.text))
+        return jsonify(ask_ai(image_bytes, mime, prompt))
     except json.JSONDecodeError:
         return jsonify({'error': 'The AI answered in a strange format. Try again.'}), 502
     except Exception as error:
