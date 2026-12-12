@@ -256,6 +256,32 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .profile-card .progress{margin-top:4px}
 .page-head{justify-content:space-between}
 @media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+  /* ===== Veggie Chop game ===== */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:10px}
+.stats.three{grid-template-columns:repeat(3,1fr)}
+.stat{background:var(--bg1);border-radius:14px;padding:12px 6px;text-align:center}
+.stat b{display:block;font-family:var(--font-head);font-size:1.6rem;color:var(--accent-dark)}
+.stat span{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.add-row select{flex:1;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg1);color:var(--ink);font:500 1rem var(--font-body)}
+.game-hud{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:600;color:var(--muted)}
+.game-hud b{font-family:var(--font-head);font-size:1.7rem;color:var(--accent-dark);margin-left:4px}
+.g-timebar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 14px}
+.g-timebar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+.arena{position:relative;height:min(60vh,440px);border-radius:var(--radius);overflow:hidden;background:linear-gradient(160deg,rgba(255,159,28,.2),rgba(255,107,53,.08)),var(--card);box-shadow:var(--shadow);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.chop{position:absolute;width:66px;height:66px;margin:-33px 0 0 -33px;padding:0;border:none;border-radius:50%;background:rgba(255,255,255,.6);font-size:2.3rem;line-height:1;cursor:pointer;touch-action:manipulation;animation:gspawn .18s ease-out}
+.chop.gold{background:rgba(255,205,0,.55);box-shadow:0 0 20px rgba(255,200,0,.95)}
+.chop.bad{background:rgba(231,29,54,.28)}
+.chop.chopped{animation:gchopped .35s ease-out forwards;pointer-events:none}
+.chop.boom{animation:gboom .35s ease-out forwards;pointer-events:none}
+@keyframes gspawn{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes gchopped{to{transform:scale(1.7) rotate(25deg);opacity:0}}
+@keyframes gboom{to{transform:scale(.4) rotate(-30deg);opacity:0}}
+.gfloat{position:absolute;margin:-40px 0 0 -20px;font-family:var(--font-head);font-weight:800;font-size:1.4rem;pointer-events:none;animation:gfloat .7s ease-out forwards}
+.gfloat.pos{color:#16a34a}
+.gfloat.neg{color:#dc2626}
+@keyframes gfloat{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-50px)}}
+.g-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.3);color:#fff;font-family:var(--font-head);font-size:5rem;font-weight:800}
+.duel .post-head{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -1419,9 +1445,309 @@ const SLEVELS = [
   // Show the share box every time a dish is finished
   const baseFinish = showFinish;
   showFinish = function () { baseFinish(); renderShare(); };
+    window.FC = { sb, S, esc, avatar, nameOf, toast, loadData };
 
   renderNavChip();
   renderShare();
+})();
+</script>
+  <script>
+// ===== Mini game: Veggie Chop duels =====
+(function () {
+  const FC = window.FC;
+  if (!FC) return; // needs the social pack and your Supabase keys
+  const sb = FC.sb, esc = FC.esc;
+
+  const GOOD = [0x1F955, 0x1F345, 0x1F966, 0x1F33D, 0x1F346, 0x1F952, 0x1F344, 0x1F9C5];
+  const GOLD = 0x1F31F, BAD = 0x1F336;
+  const BEST = 'fridgechef_chop_best';
+  let run = null, cdTimer = null;
+
+  const getBest = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch (e) { return 0; } };
+  const isPlaying = () => !!document.querySelector('#game.active');
+
+  // ---------- the same veggies for both players ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function makeSchedule(seed) {
+    const rnd = mulberry32(seed), plan = [];
+    let t = 500;
+    while (t < 29500) {
+      const r = rnd();
+      const type = r < 0.14 ? 'bad' : (r < 0.22 ? 'gold' : 'good');
+      const x = 10 + rnd() * 80, y = 12 + rnd() * 70;
+      const icon = type === 'bad' ? BAD : (type === 'gold' ? GOLD : GOOD[Math.floor(rnd() * GOOD.length)]);
+      plan.push({ t, x, y, type, icon, life: type === 'gold' ? 900 : 1400 - Math.min(500, t / 60) });
+      t += 540 - Math.min(260, t / 100);
+    }
+    return plan;
+  }
+
+  // ---------- the game itself ----------
+  function playChop(seed, onDone) {
+    const arena = $('arena'), plan = makeSchedule(seed), live = new Set();
+    arena.innerHTML = '';
+    let idx = 0, score = 0, combo = 0, start = null, over = false, raf = 0;
+    const mult = () => 1 + Math.min(2, Math.floor(combo / 5));
+    const hud = () => { $('g-score').textContent = score; $('g-combo').textContent = 'x' + mult(); };
+    const floatText = (item, text, cls) => {
+      const f = document.createElement('span');
+      f.className = 'gfloat ' + cls;
+      f.textContent = text;
+      f.style.left = item.s.x + '%';
+      f.style.top = item.s.y + '%';
+      arena.appendChild(f);
+      setTimeout(() => f.remove(), 700);
+    };
+    const hit = item => {
+      if (item.done || over) return;
+      item.done = true;
+      live.delete(item);
+      if (item.s.type === 'bad') {
+        score = Math.max(0, score - 15);
+        combo = 0;
+        item.el.classList.add('boom');
+        floatText(item, '-15', 'neg');
+      } else {
+        const pts = (item.s.type === 'gold' ? 30 : 10) * mult();
+        score += pts;
+        combo++;
+        item.el.classList.add('chopped');
+        floatText(item, '+' + pts, 'pos');
+      }
+      if (navigator.vibrate) navigator.vibrate(8);
+      setTimeout(() => item.el.remove(), 350);
+      hud();
+    };
+    const spawn = (s, now) => {
+      const el = document.createElement('button');
+      el.className = 'chop ' + s.type;
+      el.textContent = String.fromCodePoint(s.icon);
+      el.style.left = s.x + '%';
+      el.style.top = s.y + '%';
+      const item = { el, s, born: now, done: false };
+      el.addEventListener('pointerdown', e => { e.preventDefault(); hit(item); });
+      arena.appendChild(el);
+      live.add(item);
+    };
+    const frame = now => {
+      if (over) return;
+      if (!isPlaying()) { over = true; return; } // you left the game: it stops and nothing is saved
+      if (start === null) start = now;
+      const t = now - start;
+      while (idx < plan.length && plan[idx].t <= t) spawn(plan[idx++], now);
+      live.forEach(item => {
+        if (now - item.born > item.s.life) {
+          live.delete(item);
+          item.el.remove();
+          if (item.s.type !== 'bad') combo = 0;
+        }
+      });
+      $('g-time').textContent = Math.max(0, Math.ceil((30000 - t) / 1000));
+      $('g-bar').style.width = Math.max(0, 100 - t / 300) + '%';
+      hud();
+      if (t >= 30000) {
+        over = true;
+        live.forEach(i => i.el.remove());
+        onDone(score);
+        return;
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return { stop: () => { over = true; cancelAnimationFrame(raf); } };
+  }
+
+  function abort() { clearInterval(cdTimer); if (run) run.stop(); run = null; }
+
+  function countdown(done) {
+    const arena = $('arena');
+    arena.innerHTML = '';
+    const ov = document.createElement('div');
+    ov.className = 'g-overlay';
+    arena.appendChild(ov);
+    let n = 3;
+    ov.textContent = n;
+    cdTimer = setInterval(() => {
+      n--;
+      if (n > 0) { ov.textContent = n; return; }
+      clearInterval(cdTimer);
+      ov.remove();
+      if (isPlaying()) done();
+    }, 800);
+  }
+
+  function launch(duel) {
+    abort();
+    show('game');
+    $('g-result').innerHTML = '';
+    $('g-score').textContent = '0';
+    $('g-combo').textContent = 'x1';
+    $('g-time').textContent = '30';
+    $('g-bar').style.width = '100%';
+    const seed = duel ? duel.seed : Math.floor(Math.random() * 2e9);
+    countdown(() => { run = playChop(seed, score => finish(duel, score)); });
+  }
+
+  // ---------- after the 30 seconds ----------
+  function outcome(d, name) {
+    const me = FC.S.user.id;
+    const mine = d.challenger === me ? d.challenger_score : d.opponent_score;
+    const theirs = d.challenger === me ? d.opponent_score : d.challenger_score;
+    if (theirs == null) return { title: 'Score saved!', text: `You scored ${mine}. ${name} has not played yet. You will see the result in Games.`, done: false };
+    if (mine > theirs) return { title: 'You won!', text: `${mine} to ${theirs} against ${name}.`, done: true, win: true };
+    if (mine < theirs) return { title: 'So close!', text: `${name} won ${theirs} to ${mine}. Ask for a rematch!`, done: true };
+    return { title: 'A tie!', text: `${mine} each. Rematch?`, done: true };
+  }
+
+  async function finish(duel, score) {
+    const res = $('g-result');
+    if (!duel) {
+      const best = Math.max(score, getBest());
+      try { localStorage.setItem(BEST, String(best)); } catch (e) {}
+      res.innerHTML = `<div class='panel'><h2>Time is up!</h2><p>You scored <b>${score}</b>. Your best practice score is <b>${best}</b>.</p><div class='nav-row'><button class='btn secondary' id='r-back'>Back to games</button><button class='btn' id='r-again'>Play again</button></div></div>`;
+      $('r-back').onclick = () => openGames();
+      $('r-again').onclick = () => launch(null);
+      return;
+    }
+    res.innerHTML = `<div class='panel'><h2>Time is up!</h2><p>You scored <b>${score}</b>. Saving&hellip;</p></div>`;
+    const saved = await sb.rpc('submit_duel_score', { duel_id: duel.id, score });
+    if (saved.error) {
+      res.innerHTML = `<div class='panel'><h2>Could not save your score</h2><p class='muted'>${esc(saved.error.message)}</p><button class='btn secondary' id='r-back'>Back to games</button></div>`;
+      $('r-back').onclick = () => openGames();
+      return;
+    }
+    const fresh = await sb.from('duels').select('*').eq('id', duel.id).single();
+    const d = fresh.data || duel;
+    const me = FC.S.user.id, otherId = d.challenger === me ? d.opponent : d.challenger;
+    const other = FC.S.people[otherId];
+    const o = outcome(d, other ? FC.nameOf(other) : 'your friend');
+    res.innerHTML = `<div class='panel'><h2>${o.title}</h2><p>${o.text}</p><div class='nav-row'><button class='btn secondary' id='r-back'>Back to games</button>${o.done ? `<button class='btn' id='r-re'>Rematch</button>` : ''}</div></div>`;
+    $('r-back').onclick = () => openGames();
+    if (o.done) $('r-re').onclick = () => challenge(otherId);
+    if (o.win && typeof confetti === 'function') confetti();
+  }
+
+  // ---------- the games lobby ----------
+  async function challenge(friendId) {
+    if (!friendId) return;
+    const made = await sb.from('duels').insert({ challenger: FC.S.user.id, opponent: friendId }).select().single();
+    if (made.error) {
+      FC.toast(made.error.message.includes('limit') ? 'Too many challenges today. Try again tomorrow.' : made.error.message);
+      return;
+    }
+    launch(made.data);
+  }
+
+  function duelRow(d) {
+    const S = FC.S, me = S.user.id, isC = d.challenger === me;
+    const otherId = isC ? d.opponent : d.challenger;
+    const o = S.people[otherId] || { username: 'unknown', display_name: 'Unknown', avatar_emoji: '', color: 'orange' };
+    const mine = isC ? d.challenger_score : d.opponent_score;
+    const theirs = isC ? d.opponent_score : d.challenger_score;
+    const name = FC.nameOf(o);
+    let info, action = '';
+    if (mine == null) {
+      info = isC ? 'You started this duel. Finish your round!' : `<b>${name}</b> challenged you!`;
+      action = `<button class='btn small' data-play='1'>Play</button>`;
+    } else if (theirs == null) {
+      info = `You scored <b>${mine}</b>. Waiting for <b>${name}</b>.`;
+    } else {
+      const res = mine > theirs ? 'Won' : (mine < theirs ? 'Lost' : 'Tie');
+      info = `You <b>${mine}</b> - <b>${theirs}</b> ${name} &middot; ${res}`;
+      action = `<button class='btn small secondary' data-re='1'>Rematch</button>`;
+    }
+    const el = document.createElement('div');
+    el.className = 'panel duel';
+    el.innerHTML = `<div class='post-head'>${FC.avatar(o)}<div class='grow'>${info}<br><span class='muted small'>${new Date(d.created_at).toLocaleDateString()}</span></div>${action}<button class='link-btn' data-rm='1'>Remove</button></div>`;
+    const play = el.querySelector('[data-play]');
+    if (play) play.onclick = () => launch(d);
+    const re = el.querySelector('[data-re]');
+    if (re) re.onclick = () => challenge(otherId);
+    el.querySelector('[data-rm]').onclick = async () => {
+      if (!confirm('Remove this duel?')) return;
+      await sb.from('duels').delete().eq('id', d.id);
+      openGames();
+    };
+    return el;
+  }
+
+  function renderGames(duels) {
+    const S = FC.S, me = S.user.id;
+    let w = 0, l = 0, t = 0;
+    duels.forEach(d => {
+      const mine = d.challenger === me ? d.challenger_score : d.opponent_score;
+      const theirs = d.challenger === me ? d.opponent_score : d.challenger_score;
+      if (mine != null && theirs != null) { if (mine > theirs) w++; else if (mine < theirs) l++; else t++; }
+    });
+    const best = getBest();
+    $('games').innerHTML = `
+      <div class='page-head'><div><h2 class='page-title'>Veggie Chop</h2><p class='muted'>Chop veggies for 30 seconds. Avoid the chili!</p></div></div>
+      <div class='panel'>
+        <span class='label'>How to play</span>
+        <p>Tap the veggies before they vanish. Each one is worth 10 points and a golden star is worth 30. A chili costs you 15 points. Chop 5 in a row for a x2 combo and 10 in a row for x3. In a duel, both players get exactly the same veggies, so it is fair.</p>
+        <button class='btn small secondary' id='gm-practice' style='margin-top:12px'>Practice alone${best ? ' (best ' + best + ')' : ''}</button>
+      </div>
+      <div class='panel'><span class='label'>Challenge a friend</span>
+        <div class='add-row'><select id='gm-friend'></select><button class='btn small' id='gm-go'>Challenge</button></div>
+        <p class='muted small' id='gm-msg'></p></div>
+      <div class='panel'><span class='label'>Your record</span>
+        <div class='stats three'><div class='stat'><b>${w}</b><span>Wins</span></div><div class='stat'><b>${l}</b><span>Losses</span></div><div class='stat'><b>${t}</b><span>Ties</span></div></div></div>
+      <h3 class='sec-title'>Your duels</h3>
+      <div id='gm-list'></div>`;
+    const sel = $('gm-friend');
+    S.friends.forEach(f => {
+      const p = S.people[f.other];
+      if (!p) return;
+      const opt = document.createElement('option');
+      opt.value = f.other;
+      opt.textContent = (p.display_name || p.username) + ' (@' + p.username + ')';
+      sel.appendChild(opt);
+    });
+    if (!sel.options.length) { sel.disabled = true; $('gm-go').disabled = true; $('gm-msg').textContent = 'Add a friend first, in the Friends tab of the community.'; }
+    $('gm-go').onclick = () => challenge(sel.value);
+    $('gm-practice').onclick = () => launch(null);
+    const list = $('gm-list');
+    if (!duels.length) list.innerHTML = `<div class='panel empty'>No duels yet. Challenge a friend above!</div>`;
+    duels.forEach(d => list.appendChild(duelRow(d)));
+  }
+
+  async function openGames() {
+    abort();
+    if (!FC.S.user || !FC.S.profile) { $('nav-me').click(); return; }
+    $('games').innerHTML = `<p class='muted'>Loading&hellip;</p>`;
+    show('games');
+    await FC.loadData();
+    const got = await sb.from('duels').select('*').order('created_at', { ascending: false }).limit(50);
+    renderGames(got.data || []);
+  }
+
+  // ---------- screens and the Play button ----------
+  ['games', 'game'].forEach(id => {
+    const s = document.createElement('section');
+    s.id = id;
+    s.className = 'screen';
+    document.querySelector('main').appendChild(s);
+  });
+  $('game').innerHTML = `
+    <div class='page-head'><button class='back-link' id='g-back'>&larr; Back to games</button></div>
+    <div class='game-hud'><span>Time<b id='g-time'>30</b></span><span>Combo<b id='g-combo'>x1</b></span><span>Score<b id='g-score'>0</b></span></div>
+    <div class='g-timebar'><i id='g-bar'></i></div>
+    <div class='arena' id='arena'></div>
+    <div id='g-result' style='margin-top:16px'></div>`;
+  $('g-back').onclick = () => openGames();
+
+  const playBtn = document.createElement('button');
+  playBtn.className = 'btn small secondary';
+  playBtn.textContent = 'Play';
+  playBtn.onclick = () => openGames();
+  document.querySelector('.nav-group').prepend(playBtn);
 })();
 </script>
 </body>
