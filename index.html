@@ -282,6 +282,9 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 @keyframes gfloat{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-50px)}}
 .g-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.3);color:#fff;font-family:var(--font-head);font-size:5rem;font-weight:800}
 .duel .post-head{flex-wrap:wrap}
+  /* ===== Chef and gamer points ===== */
+.stat small{display:block;margin-top:3px;font-size:.62rem;color:var(--muted)}
+.awards{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 </style>
 </head>
 <body>
@@ -1193,6 +1196,17 @@ const SLEVELS = [
       };
     }
   }
+  async function loadGamePoints() {
+    const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+    const [gw, ga] = await Promise.all([
+      sb.rpc('game_points', { since: weekAgo }),
+      sb.rpc('game_points')
+    ]);
+    S.gameWeek = {};
+    S.gameAll = {};
+    (gw.data || []).forEach(r => { S.gameWeek[r.user_id] = Number(r.points); });
+    (ga.data || []).forEach(r => { S.gameAll[r.user_id] = Number(r.points); });
+  }
 
   // ---------- loading data ----------
   async function loadData() {
@@ -1214,6 +1228,7 @@ const SLEVELS = [
     S.people = {};
     (pr.data || []).forEach(p => { S.people[p.id] = p; });
     S.posts = po.data || [];
+        await loadGamePoints();
     S.ratings = {};
     if (S.posts.length) {
       const rt = await sb.from('ratings').select('*').in('post_id', S.posts.map(p => p.id));
@@ -1297,26 +1312,34 @@ const SLEVELS = [
     S.posts.slice(0, 40).forEach(p => box.appendChild(postCard(p)));
   }
 
-  function renderBoard(box) {
+   function renderBoard(box) {
     const since = Date.now() - 7 * 864e5;
     const week = S.posts.filter(p => new Date(p.created_at) >= since);
     const ids = [S.user.id, ...S.friends.map(f => f.other)];
+    const gw = S.gameWeek || {};
     const rows = ids.map(id => {
       const mine = week.filter(p => p.user_id === id);
       let stars = 0, rated = 0;
       mine.forEach(p => { const s = postStats(p); stars += s.sum; rated += s.n; });
-      return { id, dishes: mine.length, avg: rated ? stars / rated : 0, points: mine.length * 10 + stars * 2 };
+      const cook = mine.length * 10 + stars * 2, games = gw[id] || 0;
+      return { id, dishes: mine.length, avg: rated ? stars / rated : 0, cook, games, points: cook + games };
     }).sort((a, b) => b.points - a.points || b.avg - a.avg);
     const medals = ['&#129351;', '&#129352;', '&#129353;'];
     const top = week.map(p => ({ p, s: postStats(p) })).filter(x => x.s.n).sort((a, b) => b.s.avg - a.s.avg || b.s.n - a.s.n)[0];
+    const chef = [...rows].sort((a, b) => b.cook - a.cook)[0];
+    const gamer = [...rows].sort((a, b) => b.games - a.games)[0];
+    const awards =
+      (chef && chef.cook > 0 ? `<span class='badge'>&#127859; Top chef: ${nameOf(who(chef.id))}</span>` : '') +
+      (gamer && gamer.games > 0 ? `<span class='badge'>&#127918; Top gamer: ${nameOf(who(gamer.id))}</span>` : '');
     box.innerHTML =
+      (awards ? `<div class='awards'>${awards}</div>` : '') +
       (top ? `<div class='panel'><span class='label'>Dish of the week</span><div class='post-dish'><span class='post-emoji'>${esc(top.p.emoji)}</span><div><h3>${esc(top.p.dish_name)}</h3><p class='muted'>by ${nameOf(who(top.p.user_id))} &middot; ${top.s.avg.toFixed(1)} stars from ${top.s.n} ${top.s.n === 1 ? 'friend' : 'friends'}</p></div></div></div>` : '') +
-      `<div class='panel'><span class='label'>This week &middot; 10 points per dish, 2 per star</span><ol class='board'>` +
+      `<div class='panel'><span class='label'>This week &middot; cooking: 10 per dish, 2 per star &middot; games: win 20, tie 10, loss 5</span><ol class='board'>` +
       rows.map((r, i) => {
         const a = who(r.id), lv = levelOf(countFor(r.id));
-        return `<li class='${r.id === S.user.id ? 'me' : ''}' data-uid='${r.id}'><span class='rank'>${medals[i] || i + 1}</span>${avatar(a)}<div class='grow'><b>${nameOf(a)}</b><br><span class='muted'>${icon(lv)} ${lv.name} &middot; ${r.dishes} ${r.dishes === 1 ? 'dish' : 'dishes'} &middot; ${r.avg ? r.avg.toFixed(1) + ' avg' : 'no ratings'}</span></div><b class='pts'>${r.points}</b></li>`;
+        return `<li class='${r.id === S.user.id ? 'me' : ''}' data-uid='${r.id}'><span class='rank'>${medals[i] || i + 1}</span>${avatar(a)}<div class='grow'><b>${nameOf(a)}</b><br><span class='muted'>${icon(lv)} ${lv.name} &middot; ${r.dishes} ${r.dishes === 1 ? 'dish' : 'dishes'} &middot; ${r.avg ? r.avg.toFixed(1) + ' avg' : 'no ratings'}</span><br><span class='muted small'>&#127859; ${r.cook} cooking + &#127918; ${r.games} games</span></div><b class='pts'>${r.points}</b></li>`;
       }).join('') + `</ol></div>`;
-    box.querySelectorAll('li[data-uid]').forEach(li => { li.onclick = () => { openFriend(li.dataset.uid); }; });
+    box.querySelectorAll('li[data-uid]').forEach(li => { li.onclick = () => openFriend(li.dataset.uid); });
   }
 
   function personRow(id, actions) {
@@ -1352,7 +1375,7 @@ const SLEVELS = [
     await refresh();
   }
 
-    async function openFriend(uid) {
+     async function openFriend(uid) {
     const isMe = uid === S.user.id;
     const a = isMe ? S.profile : who(uid);
     $('friend').innerHTML = `<p class='muted'>Loading&hellip;</p>`;
@@ -1368,8 +1391,9 @@ const SLEVELS = [
       need.forEach(id => { S.ratings[id] = []; });
       (rt.data || []).forEach(r => S.ratings[r.post_id].push(r));
     }
+    if (!S.gameAll) await loadGamePoints();
 
-    // Numbers for the four boxes
+    // Numbers for the four boxes: cooking points plus game points
     let stars = 0, rated = 0;
     posts.forEach(p => { const s = postStats(p); stars += s.sum; rated += s.n; });
     const n = posts.length, lv = levelOf(n), next = SLEVELS[SLEVELS.indexOf(lv) + 1];
@@ -1377,8 +1401,10 @@ const SLEVELS = [
     const weekPosts = posts.filter(p => new Date(p.created_at) >= since);
     let weekStars = 0;
     weekPosts.forEach(p => { weekStars += postStats(p).sum; });
-    const weekPoints = weekPosts.length * 10 + weekStars * 2;
-    const totalPoints = n * 10 + stars * 2;
+    const weekCook = weekPosts.length * 10 + weekStars * 2;
+    const totalCook = n * 10 + stars * 2;
+    const weekGames = S.gameWeek[uid] || 0, totalGames = S.gameAll[uid] || 0;
+    const weekPoints = weekCook + weekGames, totalPoints = totalCook + totalGames;
     const pct = next ? Math.round((n - lv.min) / (next.min - lv.min) * 100) : 100;
     const joined = a.created_at ? new Date(a.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '';
     const left = next ? next.min - n : 0;
@@ -1390,8 +1416,8 @@ const SLEVELS = [
         <div class='chef-row'><span class='chef-icon'>${icon(lv)}</span><div><b>${lv.name}</b><p class='muted'>${next ? left + (left === 1 ? ' more dish' : ' more dishes') + ' to become ' + next.name : 'Top level reached!'}</p></div></div>
         <div class='progress'><div class='progress-bar' style='width:${pct}%'></div></div>
         <div class='stats'>
-          <div class='stat'><b>${weekPoints}</b><span>Points this week</span></div>
-          <div class='stat'><b>${totalPoints}</b><span>All-time points</span></div>
+          <div class='stat'><b>${weekPoints}</b><span>Points this week</span><small>${weekCook} cooking + ${weekGames} games</small></div>
+          <div class='stat'><b>${totalPoints}</b><span>All-time points</span><small>${totalCook} cooking + ${totalGames} games</small></div>
           <div class='stat'><b>${n}</b><span>${n === 1 ? 'Dish' : 'Dishes'}</span></div>
           <div class='stat'><b>${rated ? (stars / rated).toFixed(1) : '-'}</b><span>Avg rating</span></div>
         </div></div>
@@ -1707,7 +1733,7 @@ const SLEVELS = [
           <div class='stat'><b>${w}-${l}-${t}</b><span>Wins-Losses-Ties</span></div>
           <div class='stat'><b>${top}</b><span>Best score</span></div>
         </div>
-        <p class='muted small'>Win a duel: 20 points. Tie: 10. Loss: 5. Points count when both players have played.</p>
+        <p class='muted small'>Win a duel: 20 points. Tie: 10. Loss: 5. Points count when both players have played, and they also count on the main leaderboard.</p>
       </div>
       <div class='panel'><span class='label'>Challenge a friend</span>
         <div class='add-row'><select id='gm-friend'></select><button class='btn small' id='gm-go'>Challenge</button></div>
