@@ -1465,6 +1465,8 @@ const SLEVELS = [
 
   const getBest = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch (e) { return 0; } };
   const isPlaying = () => !!document.querySelector('#game.active');
+    // Game points: win 20, tie 10, loss 5. They count only when both players have played.
+  const duelPoints = (mine, theirs) => (mine == null || theirs == null) ? 0 : (mine > theirs ? 20 : (mine < theirs ? 5 : 10));
 
   // ---------- the same veggies for both players ----------
   function mulberry32(a) {
@@ -1596,14 +1598,15 @@ const SLEVELS = [
   }
 
   // ---------- after the 30 seconds ----------
-  function outcome(d, name) {
+    function outcome(d, name) {
     const me = FC.S.user.id;
     const mine = d.challenger === me ? d.challenger_score : d.opponent_score;
     const theirs = d.challenger === me ? d.opponent_score : d.challenger_score;
-    if (theirs == null) return { title: 'Score saved!', text: `You scored ${mine}. ${name} has not played yet. You will see the result in Games.`, done: false };
-    if (mine > theirs) return { title: 'You won!', text: `${mine} to ${theirs} against ${name}.`, done: true, win: true };
-    if (mine < theirs) return { title: 'So close!', text: `${name} won ${theirs} to ${mine}. Ask for a rematch!`, done: true };
-    return { title: 'A tie!', text: `${mine} each. Rematch?`, done: true };
+    if (theirs == null) return { title: 'Score saved!', text: `You scored ${mine}. ${name} has not played yet. You will get your game points when they do.`, done: false };
+    const pts = duelPoints(mine, theirs);
+    if (mine > theirs) return { title: 'You won!', text: `${mine} to ${theirs} against ${name}. You earned +${pts} game points.`, done: true, win: true };
+    if (mine < theirs) return { title: 'So close!', text: `${name} won ${theirs} to ${mine}. You earned +${pts} game points. Ask for a rematch!`, done: true };
+    return { title: 'A tie!', text: `${mine} each. You earned +${pts} game points. Rematch?`, done: true };
   }
 
   async function finish(duel, score) {
@@ -1645,32 +1648,35 @@ const SLEVELS = [
     launch(made.data);
   }
 
-  function duelRow(d) {
+    function duelRow(d) {
     const S = FC.S, me = S.user.id, isC = d.challenger === me;
     const otherId = isC ? d.opponent : d.challenger;
     const o = S.people[otherId] || { username: 'unknown', display_name: 'Unknown', avatar_emoji: '', color: 'orange' };
     const mine = isC ? d.challenger_score : d.opponent_score;
     const theirs = isC ? d.opponent_score : d.challenger_score;
     const name = FC.nameOf(o);
-    let info, action = '';
+    const finished = mine != null && theirs != null;
+    let info, action = '', pts = '';
     if (mine == null) {
       info = isC ? 'You started this duel. Finish your round!' : `<b>${name}</b> challenged you!`;
       action = `<button class='btn small' data-play='1'>Play</button>`;
     } else if (theirs == null) {
-      info = `You scored <b>${mine}</b>. Waiting for <b>${name}</b>.`;
+      info = `You scored <b>${mine}</b>. Waiting for <b>${name}</b>. Your points come when they play.`;
     } else {
       const res = mine > theirs ? 'Won' : (mine < theirs ? 'Lost' : 'Tie');
+      pts = `<span class='badge'>+${duelPoints(mine, theirs)} pts</span>`;
       info = `You <b>${mine}</b> - <b>${theirs}</b> ${name} &middot; ${res}`;
       action = `<button class='btn small secondary' data-re='1'>Rematch</button>`;
     }
     const el = document.createElement('div');
     el.className = 'panel duel';
-    el.innerHTML = `<div class='post-head'>${FC.avatar(o)}<div class='grow'>${info}<br><span class='muted small'>${new Date(d.created_at).toLocaleDateString()}</span></div>${action}<button class='link-btn' data-rm='1'>Remove</button></div>`;
+    el.innerHTML = `<div class='post-head'>${FC.avatar(o)}<div class='grow'>${info}<br><span class='muted small'>${new Date(d.created_at).toLocaleDateString()}</span></div>${pts}${action}${finished ? '' : `<button class='link-btn' data-rm='1'>Remove</button>`}</div>`;
     const play = el.querySelector('[data-play]');
     if (play) play.onclick = () => launch(d);
     const re = el.querySelector('[data-re]');
     if (re) re.onclick = () => challenge(otherId);
-    el.querySelector('[data-rm]').onclick = async () => {
+    const rm = el.querySelector('[data-rm]');
+    if (rm) rm.onclick = async () => {
       if (!confirm('Remove this duel?')) return;
       await sb.from('duels').delete().eq('id', d.id);
       openGames();
@@ -1679,26 +1685,38 @@ const SLEVELS = [
   }
 
   function renderGames(duels) {
-    const S = FC.S, me = S.user.id;
-    let w = 0, l = 0, t = 0;
+    const S = FC.S, me = S.user.id, weekAgo = Date.now() - 7 * 864e5;
+    let w = 0, l = 0, t = 0, total = 0, week = 0, top = getBest();
     duels.forEach(d => {
       const mine = d.challenger === me ? d.challenger_score : d.opponent_score;
       const theirs = d.challenger === me ? d.opponent_score : d.challenger_score;
-      if (mine != null && theirs != null) { if (mine > theirs) w++; else if (mine < theirs) l++; else t++; }
+      if (mine != null) top = Math.max(top, mine);
+      if (mine == null || theirs == null) return;
+      if (mine > theirs) w++; else if (mine < theirs) l++; else t++;
+      const p = duelPoints(mine, theirs);
+      total += p;
+      if (new Date(d.created_at) >= weekAgo) week += p;
     });
     const best = getBest();
     $('games').innerHTML = `
       <div class='page-head'><div><h2 class='page-title'>Veggie Chop</h2><p class='muted'>Chop veggies for 30 seconds. Avoid the chili!</p></div></div>
+      <div class='panel'><span class='label'>Your game points</span>
+        <div class='stats'>
+          <div class='stat'><b>${total}</b><span>Total points</span></div>
+          <div class='stat'><b>${week}</b><span>This week</span></div>
+          <div class='stat'><b>${w}-${l}-${t}</b><span>Wins-Losses-Ties</span></div>
+          <div class='stat'><b>${top}</b><span>Best score</span></div>
+        </div>
+        <p class='muted small'>Win a duel: 20 points. Tie: 10. Loss: 5. Points count when both players have played.</p>
+      </div>
+      <div class='panel'><span class='label'>Challenge a friend</span>
+        <div class='add-row'><select id='gm-friend'></select><button class='btn small' id='gm-go'>Challenge</button></div>
+        <p class='muted small' id='gm-msg'></p></div>
       <div class='panel'>
         <span class='label'>How to play</span>
         <p>Tap the veggies before they vanish. Each one is worth 10 points and a golden star is worth 30. A chili costs you 15 points. Chop 5 in a row for a x2 combo and 10 in a row for x3. In a duel, both players get exactly the same veggies, so it is fair.</p>
         <button class='btn small secondary' id='gm-practice' style='margin-top:12px'>Practice alone${best ? ' (best ' + best + ')' : ''}</button>
       </div>
-      <div class='panel'><span class='label'>Challenge a friend</span>
-        <div class='add-row'><select id='gm-friend'></select><button class='btn small' id='gm-go'>Challenge</button></div>
-        <p class='muted small' id='gm-msg'></p></div>
-      <div class='panel'><span class='label'>Your record</span>
-        <div class='stats three'><div class='stat'><b>${w}</b><span>Wins</span></div><div class='stat'><b>${l}</b><span>Losses</span></div><div class='stat'><b>${t}</b><span>Ties</span></div></div></div>
       <h3 class='sec-title'>Your duels</h3>
       <div id='gm-list'></div>`;
     const sel = $('gm-friend');
@@ -1715,7 +1733,7 @@ const SLEVELS = [
     $('gm-practice').onclick = () => launch(null);
     const list = $('gm-list');
     if (!duels.length) list.innerHTML = `<div class='panel empty'>No duels yet. Challenge a friend above!</div>`;
-    duels.forEach(d => list.appendChild(duelRow(d)));
+    duels.slice(0, 25).forEach(d => list.appendChild(duelRow(d)));
   }
 
   async function openGames() {
@@ -1724,7 +1742,7 @@ const SLEVELS = [
     $('games').innerHTML = `<p class='muted'>Loading&hellip;</p>`;
     show('games');
     await FC.loadData();
-    const got = await sb.from('duels').select('*').order('created_at', { ascending: false }).limit(50);
+    const got = await sb.from('duels').select('*').order('created_at', { ascending: false }).limit(200);
     renderGames(got.data || []);
   }
 
