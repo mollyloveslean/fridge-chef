@@ -285,6 +285,66 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
   /* ===== Chef and gamer points ===== */
 .stat small{display:block;margin-top:3px;font-size:.62rem;color:var(--muted)}
 .awards{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  /* ===== Phone layout ===== */
+@media(max-width:700px){
+  body{overflow-x:hidden;background-attachment:scroll}
+  .wrap{padding:0 16px}
+  .screen{padding:20px 0 calc(140px + env(safe-area-inset-bottom))}
+  .screen.center.active{min-height:50vh}
+
+  /* Top bar: only the logo. The buttons move to a tab bar at the bottom. */
+  .nav{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--bg1)}
+  .nav-in{justify-content:center;height:52px}
+  .nav-group{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--bar);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+  .nav-group .btn{display:block;padding:6px 2px;border-radius:12px;background:none;box-shadow:none;color:var(--muted);font-size:.74rem;font-weight:700;line-height:34px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nav-group .btn:active{background:var(--line)}
+  .ad-banner{bottom:calc(60px + env(safe-area-inset-bottom));padding:6px 12px;font-size:.7rem}
+  .foot{padding-bottom:150px}
+  .toast{bottom:calc(130px + env(safe-area-inset-bottom))}
+
+  /* Home page */
+  .hero{padding:4px 0 28px;gap:0}
+  .hero-art{display:none}
+  .hero h1{margin:14px 0 10px}
+  .lead{font-size:1.05rem;margin-bottom:20px}
+  .cta-row .btn{width:100%}
+  .trust{gap:10px 16px;margin-top:20px}
+  .sec-title{font-size:1.35rem}
+  .steps3{gap:12px;margin-bottom:32px}
+  .how{padding:18px}
+
+  /* Menu and cards */
+  .page-title{font-size:1.8rem}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:16px}
+
+  /* Cook mode */
+  .photo.hero{padding:0;aspect-ratio:16/9;margin:10px 0 12px}
+  .cook-side>.panel{display:none}
+  .cook-side h2{font-size:1.4rem}
+  .step-card{padding:22px 20px;min-height:0}
+  .step-text{font-size:1.25rem}
+  .nav-row .btn{padding:14px 10px}
+  .extras{margin-top:18px}
+  .kcal-num{font-size:2.4rem}
+  .photo.big{margin:12px 0}
+  .finish-text h1{font-size:2.3rem}
+
+  /* Sign in, profile, community */
+  .auth-card{margin:6px auto;padding:22px 18px}
+  .tabs button{padding:11px 2px;font-size:.82rem}
+  .avatar{width:40px;height:40px;font-size:1.3rem}
+  .avatar-preview .avatar,.profile-card .avatar{width:72px;height:72px;font-size:2.4rem}
+  .star{padding:6px 5px}
+  .board li,.people li{gap:8px;padding:8px 4px}
+  .pts{font-size:1.2rem}
+  .post-dish{gap:10px}
+  .post-emoji{font-size:2.2rem}
+
+  /* Game */
+  .arena{height:min(54vh,430px);touch-action:none}
+  .chop{width:62px;height:62px;margin:-31px 0 0 -31px}
+  .game-hud b{font-size:1.4rem}
+}
 </style>
 </head>
 <body>
