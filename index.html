@@ -362,6 +362,57 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
   .screen{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
   .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 }
+  /* ===== Veggie Chop 2.0 ===== */
+.arena.rush{touch-action:none;background:radial-gradient(120% 70% at 50% 115%,rgba(255,140,40,.4),transparent 60%),repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 38px,rgba(0,0,0,.12) 38px 40px),linear-gradient(180deg,#3b2718,#21140c);box-shadow:var(--shadow),inset 0 0 0 2px rgba(255,255,255,.06)}
+.arena.rush::before{content:'';position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(0,0,0,.6);pointer-events:none;z-index:6}
+.arena .fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+.arena .items{position:absolute;inset:0;z-index:2;pointer-events:none}
+.it{position:absolute;left:0;top:0;width:68px;height:68px;margin:-34px 0 0 -34px;display:flex;align-items:center;justify-content:center;font-size:3.1rem;line-height:1;will-change:transform;filter:drop-shadow(0 5px 6px rgba(0,0,0,.5))}
+.it.gold{filter:drop-shadow(0 0 14px #ffd60a) drop-shadow(0 0 4px #fff)}
+.it.bad{filter:drop-shadow(0 0 14px #ff2d2d)}
+.it.ice{filter:drop-shadow(0 0 14px #5ac8fa)}
+.it.boss{width:104px;height:104px;margin:-52px 0 0 -52px;font-size:5.2rem;filter:drop-shadow(0 0 18px #ff9f1c)}
+.it .hp{position:absolute;right:2px;top:2px;min-width:26px;height:26px;border-radius:50%;background:#e71d36;color:#fff;font:800 .85rem/26px var(--font-body);text-align:center;font-style:normal}
+.it.hurt .em{animation:ahurt .25s}
+@keyframes ahurt{30%{transform:scale(.8) rotate(-8deg)}70%{transform:scale(1.15) rotate(6deg)}}
+.splitwrap{position:absolute;width:0;height:0;pointer-events:none;z-index:3}
+.half{position:absolute;left:-34px;top:-34px;width:68px;height:68px;display:flex;align-items:center;justify-content:center;font-size:3.1rem;line-height:1}
+.half.l{clip-path:inset(0 50% 0 0);animation:ahalfl .75s ease-in forwards}
+.half.r{clip-path:inset(0 0 0 50%);animation:ahalfr .75s ease-in forwards}
+@keyframes ahalfl{to{transform:translate(-70px,170px) rotate(-80deg);opacity:0}}
+@keyframes ahalfr{to{transform:translate(70px,170px) rotate(80deg);opacity:0}}
+.arena .gfloat{z-index:7;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.arena .gfloat.pos{color:#7dff9a}
+.arena .gfloat.neg{color:#ff6b6b}
+.arena .gfloat.gold{color:#ffd60a;font-size:1.8rem}
+.banner{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);z-index:8;white-space:nowrap;pointer-events:none;font-family:var(--font-head);font-weight:800;font-size:2.4rem;color:#fff;text-shadow:0 3px 18px rgba(0,0,0,.7);animation:abanner 1s ease-out forwards}
+.banner.gold{color:#ffd60a}
+.banner.ice{color:#7fd8ff}
+.banner.rush{color:#ff6b35;font-size:3rem}
+.banner.combo{color:#ffe066}
+@keyframes abanner{0%{opacity:0;transform:translate(-50%,-30%) scale(.5)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}70%{opacity:1;transform:translate(-50%,-55%) scale(1)}100%{opacity:0;transform:translate(-50%,-80%) scale(1)}}
+.powers{position:absolute;left:10px;top:10px;display:flex;gap:6px;z-index:8;pointer-events:none}
+.pw{padding:5px 11px;border-radius:999px;font-weight:800;font-size:.78rem;color:#fff}
+.pw.fr{background:linear-gradient(145deg,#ffb400,#ff6b35)}
+.pw.sl{background:linear-gradient(145deg,#38bdf8,#2563eb)}
+.cbar{position:absolute;left:12px;right:12px;bottom:10px;height:8px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;z-index:8}
+.cbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd60a,#ff6b35);transition:width .15s}
+.cmult{position:absolute;right:14px;bottom:22px;z-index:8;pointer-events:none;font-family:var(--font-head);font-weight:800;font-size:1.7rem;color:#ffd60a;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+.mute{position:absolute;right:10px;top:10px;z-index:9;width:38px;height:38px;border-radius:50%;border:none;background:rgba(0,0,0,.4);color:#fff;font-size:1.05rem;cursor:pointer}
+.flash{position:absolute;inset:0;z-index:7;pointer-events:none;background:rgba(255,40,40,.4);animation:aflash .38s ease-out forwards}
+@keyframes aflash{to{opacity:0}}
+.arena.shake{animation:ashake .38s}
+@keyframes ashake{0%,100%{transform:translate(0)}20%{transform:translate(-7px,4px)}40%{transform:translate(6px,-5px)}60%{transform:translate(-5px,-3px)}80%{transform:translate(4px,5px)}}
+.arena.frenzy{box-shadow:0 0 0 3px #ffb400,0 0 36px rgba(255,160,0,.75)}
+.arena.hot::after{content:'';position:absolute;inset:0;z-index:6;pointer-events:none;box-shadow:inset 0 0 60px rgba(255,90,20,.55);animation:aglow .5s ease-in-out infinite alternate}
+.arena.slow::after{content:'';position:absolute;inset:0;z-index:6;pointer-events:none;background:radial-gradient(circle,transparent 35%,rgba(70,170,255,.4))}
+@keyframes aglow{from{opacity:.5}to{opacity:1}}
+.game-hud b.urgent{color:#e71d36;animation:athrob .5s ease-in-out infinite}
+@keyframes athrob{50%{transform:scale(1.18)}}
+.rank-line{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.rank-line>span{font-size:2.6rem}
+.rank-line p{margin:2px 0 0;font-size:.85rem}
+@media(max-width:700px){.banner{font-size:1.9rem}.banner.rush{font-size:2.3rem}}
 </style>
 </head>
 <body>
@@ -1697,7 +1748,7 @@ const SLEVELS = [
     $('g-time').textContent = '30';
     $('g-bar').style.width = '100%';
     const seed = duel ? duel.seed : Math.floor(Math.random() * 2e9);
-    countdown(() => { run = playChop(seed, score => finish(duel, score)); });
+       countdown(() => { run = (window.ChopEngine ? window.ChopEngine.play : playChop)(seed, score => finish(duel, score)); });
   }
 
   // ---------- after the 30 seconds ----------
@@ -1817,7 +1868,7 @@ const SLEVELS = [
         <p class='muted small' id='gm-msg'></p></div>
       <div class='panel'>
         <span class='label'>How to play</span>
-        <p>Tap the veggies before they vanish. Each one is worth 10 points and a golden star is worth 30. A chili costs you 15 points. Chop 5 in a row for a x2 combo and 10 in a row for x3. In a duel, both players get exactly the same veggies, so it is fair.</p>
+                <p>Swipe your finger across the veggies to slice them, or just tap them. Each one is worth 10 points. A golden star gives 30 and starts a 6 second FRENZY with double points. An ice cube slows everything down. A giant pumpkin needs 3 slices. A chili costs you 20 points and breaks your combo, so avoid it! Slice 5 in a row for x2, 10 for x3 and 15 for x4. Watch out for RUSH waves. In a duel, both players get exactly the same veggies, so it is fair.</p>
         <button class='btn small secondary' id='gm-practice' style='margin-top:12px'>Practice alone${best ? ' (best ' + best + ')' : ''}</button>
       </div>
       <h3 class='sec-title'>Your duels</h3>
@@ -1926,6 +1977,400 @@ const SLEVELS = [
   };
   new MutationObserver(mark).observe(document.querySelector('main'), { subtree: true, attributes: true, attributeFilter: ['class'] });
   mark();
+})();
+</script>
+  <script>
+// ===== Veggie Chop 2.0: the action engine =====
+(function () {
+  const E = c => String.fromCodePoint(c);
+  const GOOD = [0x1F955, 0x1F345, 0x1F966, 0x1F33D, 0x1F346, 0x1F952, 0x1F344, 0x1F9C5];
+  const ICON = { gold: 0x1F31F, bad: 0x1F336, ice: 0x1F9CA, boss: 0x1F383 };
+  const JUICE = { 0x1F955: '#ff8a2b', 0x1F345: '#e63946', 0x1F966: '#2a9d3a', 0x1F33D: '#f4d03f', 0x1F346: '#8e44ad', 0x1F952: '#5cb85c', 0x1F344: '#c9a27e', 0x1F9C5: '#ece0ff', 0x1F31F: '#ffd60a', 0x1F336: '#ff3b30', 0x1F9CA: '#7fd8ff', 0x1F383: '#ff9f1c' };
+  const RANKS = [[2400, 0x2B50, 'Michelin Star'], [1600, 0x1F3C6, 'Master Chef'], [1000, 0x1F525, 'Sous Chef'], [500, 0x1F373, 'Line Cook'], [0, 0x1F944, 'Apprentice']];
+  const ROUND_MS = 30000;
+  const MUTE = 'fridgechef_mute';
+  const buzz = p => { if (navigator.vibrate) navigator.vibrate(p); };
+
+  // ---------- sound ----------
+  let ac = null;
+  const muted = () => { try { return localStorage.getItem(MUTE) === '1'; } catch (e) { return false; } };
+  const audio = () => {
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {}
+    return ac;
+  };
+  function tone(freq, dur, type, vol, to) {
+    if (muted() || !ac) return;
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(vol || 0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g);
+    g.connect(ac.destination);
+    o.start(t);
+    o.stop(t + dur);
+  }
+  const sfx = {
+    slice: c => tone(480 + Math.min(c, 20) * 28, 0.09, 'triangle', 0.14, 900 + Math.min(c, 20) * 30),
+    gold: () => { [660, 880, 1320].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'sine', 0.16), i * 70)); },
+    ice: () => tone(900, 0.45, 'sine', 0.16, 200),
+    bad: () => tone(140, 0.35, 'sawtooth', 0.2, 50),
+    boss: () => tone(200, 0.12, 'square', 0.15, 120),
+    bossDie: () => { tone(220, 0.4, 'square', 0.18, 60); setTimeout(() => sfx.gold(), 80); },
+    tick: () => tone(1000, 0.06, 'square', 0.08),
+    end: () => tone(520, 0.5, 'sawtooth', 0.18, 130)
+  };
+
+  // ---------- the same veggies for both players ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function makePlan(seed) {
+    const rnd = mulberry32(seed), plan = [], waves = [9, 17, 24.5];
+    const pickGood = () => GOOD[Math.floor(rnd() * GOOD.length)];
+    // Every item is thrown up from below and lands somewhere else. Positions are fractions of the board.
+    const add = (t0, type, icon) => {
+      const g = 3.2, y0 = -0.12, ay = 0.52 + rnd() * 0.34;
+      const vy = Math.sqrt(2 * g * (ay - y0)), T = 2 * vy / g;
+      const x0 = 0.12 + rnd() * 0.76, tx = 0.1 + rnd() * 0.8;
+      plan.push({ t0, type, icon, x0, y0, vy, g, T, vx: (tx - x0) / T, spin: (rnd() - 0.5) * 8, hp: type === 'boss' ? 3 : 1 });
+    };
+    let t = 0.4, w = 0;
+    while (t < 31) {
+      if (w < waves.length && t >= waves[w]) {
+        const n = 4 + Math.floor(rnd() * 3);
+        for (let k = 0; k < n; k++) { const bad = rnd() < 0.15; add(t + k * 0.13, bad ? 'bad' : 'good', bad ? ICON.bad : pickGood()); }
+        t += 1.4;
+        w++;
+        continue;
+      }
+      const r = rnd();
+      let type = 'good';
+      if (r < 0.15) type = 'bad'; else if (r < 0.21) type = 'gold'; else if (r < 0.26) type = 'ice'; else if (r < 0.31 && t > 6) type = 'boss';
+      add(t, type, type === 'good' ? pickGood() : ICON[type]);
+      t += Math.max(0.34, 0.78 - t * 0.014);
+    }
+    plan.waves = waves;
+    return plan;
+  }
+
+  // ---------- one round ----------
+  function play(seed, onDone) {
+    const arena = $('arena');
+    arena.className = 'arena rush';
+    arena.innerHTML = `<canvas class='fx'></canvas><div class='items'></div><div class='powers'></div><button class='mute'></button><div class='cbar'><i></i></div><div class='cmult'>x1</div>`;
+    const canvas = arena.querySelector('canvas'), layer = arena.querySelector('.items'), powers = arena.querySelector('.powers');
+    const muteBtn = arena.querySelector('.mute'), cbar = arena.querySelector('.cbar i'), cmult = arena.querySelector('.cmult');
+    const ctx = canvas.getContext('2d');
+    const W = arena.clientWidth, H = arena.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.scale(dpr, dpr);
+    const oldStats = $('g-stats');
+    if (oldStats) oldStats.remove();
+
+    const plan = makePlan(seed);
+    const items = [], parts = [], trail = [];
+    let idx = 0, gt = 0, last = 0, start = 0, over = false, raf = 0, down = false, lx = 0, ly = 0;
+    let score = 0, shown = 0, combo = 0, bestCombo = 0, sliced = 0, goodSeen = 0, bombs = 0;
+    let frenzyUntil = 0, slowUntil = 0, wave = 0, lastTick = 99, curNow = 0, powerText = '';
+
+    const mult = () => Math.min(4, 1 + Math.floor(combo / 5)) * (curNow < frenzyUntil ? 2 : 1);
+
+    const say = (text, cls) => {
+      const old = arena.querySelector('.banner');
+      if (old) old.remove();
+      const b = document.createElement('div');
+      b.className = 'banner ' + cls;
+      b.textContent = text;
+      arena.appendChild(b);
+      setTimeout(() => b.remove(), 1000);
+    };
+    const floatText = (x, y, text, cls) => {
+      const f = document.createElement('span');
+      f.className = 'gfloat ' + cls;
+      f.textContent = text;
+      f.style.left = x + 'px';
+      f.style.top = y + 'px';
+      arena.appendChild(f);
+      setTimeout(() => f.remove(), 700);
+    };
+    const flash = () => {
+      const f = document.createElement('div');
+      f.className = 'flash';
+      arena.appendChild(f);
+      setTimeout(() => f.remove(), 380);
+    };
+    const burst = (x, y, color, n, speed) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, s = (0.3 + Math.random() * 0.7) * speed;
+        parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, life: 0, max: 0.5 + Math.random() * 0.5, size: 2 + Math.random() * 4, color });
+      }
+    };
+    const halves = it => {
+      const wrap = document.createElement('div');
+      wrap.className = 'splitwrap';
+      wrap.style.left = it.px + 'px';
+      wrap.style.top = it.py + 'px';
+      ['l', 'r'].forEach(side => {
+        const h = document.createElement('span');
+        h.className = 'half ' + side;
+        h.textContent = E(it.p.icon);
+        wrap.appendChild(h);
+      });
+      layer.appendChild(wrap);
+      setTimeout(() => wrap.remove(), 800);
+    };
+
+    const spawn = p => {
+      const el = document.createElement('div');
+      el.className = 'it ' + p.type;
+      el.innerHTML = `<span class='em'></span>`;
+      el.firstChild.textContent = E(p.icon);
+      if (p.type === 'boss') {
+        const hp = document.createElement('i');
+        hp.className = 'hp';
+        hp.textContent = p.hp;
+        el.appendChild(hp);
+      }
+      layer.appendChild(el);
+      if (p.type !== 'bad') goodSeen++;
+      items.push({ p, el, px: -999, py: -999, r: p.type === 'boss' ? 54 : 38, dead: false, hp: p.hp, hitAt: 0 });
+    };
+
+    // What happens when a swipe or tap touches an item
+    const hit = (it, x, y) => {
+      const now = performance.now(), type = it.p.type, color = JUICE[it.p.icon] || '#ffffff';
+      it.hitAt = now;
+      if (type === 'bad') {
+        it.dead = true;
+        it.el.remove();
+        score = Math.max(0, score - 20);
+        combo = 0;
+        bombs++;
+        burst(it.px, it.py, color, 26, 380);
+        arena.classList.add('shake');
+        setTimeout(() => arena.classList.remove('shake'), 380);
+        flash();
+        floatText(it.px, it.py, '-20', 'neg');
+        sfx.bad();
+        buzz([60, 40, 90]);
+        return;
+      }
+      if (type === 'boss' && --it.hp > 0) {
+        const bp = Math.round(15 * mult());
+        score += bp;
+        combo++;
+        bestCombo = Math.max(bestCombo, combo);
+        it.el.classList.remove('hurt');
+        void it.el.offsetWidth;
+        it.el.classList.add('hurt');
+        const hpEl = it.el.querySelector('.hp');
+        if (hpEl) hpEl.textContent = it.hp;
+        burst(x, y, color, 12, 260);
+        floatText(it.px, it.py - 30, '+' + bp, 'pos');
+        sfx.boss();
+        buzz(10);
+        return;
+      }
+      it.dead = true;
+      it.el.remove();
+      combo++;
+      bestCombo = Math.max(bestCombo, combo);
+      sliced++;
+      let base = 10, cls = 'pos';
+      if (type === 'gold') { base = 30; frenzyUntil = now + 6000; say('FRENZY! x2', 'gold'); sfx.gold(); buzz([20, 30, 20]); cls = 'gold'; }
+      else if (type === 'ice') { base = 5; slowUntil = now + 3500; say('SLOW-MO', 'ice'); sfx.ice(); buzz(25); }
+      else if (type === 'boss') { base = 60; say('BIG CHOP! +60', 'gold'); sfx.bossDie(); buzz([30, 30, 60]); cls = 'gold'; }
+      else { sfx.slice(combo); buzz(8); }
+      const p = Math.round(base * mult());
+      score += p;
+      floatText(it.px, it.py, '+' + p, cls);
+      burst(it.px, it.py, color, type === 'boss' ? 40 : 18, 320);
+      halves(it);
+      if (combo === 5) say('NICE! x2', 'combo');
+      else if (combo === 10) say('GREAT! x3', 'combo');
+      else if (combo === 15) say('AMAZING! x4', 'combo');
+    };
+
+    const dist = (px, py, ax, ay, bx, by) => {
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    };
+    const slash = (ax, ay, bx, by) => {
+      const now = performance.now();
+      items.forEach(it => {
+        if (it.dead || now - it.hitAt < 160) return;
+        if (dist(it.px, it.py, ax, ay, bx, by) < it.r) hit(it, bx, by);
+      });
+    };
+
+    // Finger and mouse
+    const pos = e => { const r = arena.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const onDown = e => {
+      if (over || e.target.closest('.mute')) return;
+      e.preventDefault();
+      audio();
+      try { arena.setPointerCapture(e.pointerId); } catch (x) {}
+      const p = pos(e);
+      down = true;
+      lx = p.x;
+      ly = p.y;
+      trail.push({ x: p.x, y: p.y, t: performance.now(), brk: true });
+      slash(p.x, p.y, p.x, p.y);
+    };
+    const onMove = e => {
+      if (!down || over) return;
+      const p = pos(e);
+      slash(lx, ly, p.x, p.y);
+      trail.push({ x: p.x, y: p.y, t: performance.now() });
+      lx = p.x;
+      ly = p.y;
+    };
+    const onUp = () => { down = false; };
+    arena.addEventListener('pointerdown', onDown);
+    arena.addEventListener('pointermove', onMove);
+    arena.addEventListener('pointerup', onUp);
+    arena.addEventListener('pointercancel', onUp);
+
+    const drawMute = () => { muteBtn.textContent = E(muted() ? 0x1F507 : 0x1F50A); };
+    drawMute();
+    muteBtn.addEventListener('click', () => {
+      try { localStorage.setItem(MUTE, muted() ? '0' : '1'); } catch (x) {}
+      audio();
+      drawMute();
+    });
+
+    const cleanup = () => {
+      cancelAnimationFrame(raf);
+      arena.removeEventListener('pointerdown', onDown);
+      arena.removeEventListener('pointermove', onMove);
+      arena.removeEventListener('pointerup', onUp);
+      arena.removeEventListener('pointercancel', onUp);
+    };
+
+    const showStats = () => {
+      const rank = RANKS.find(r => score >= r[0]);
+      const acc = goodSeen ? Math.min(100, Math.round(sliced / goodSeen * 100)) : 0;
+      const box = document.createElement('div');
+      box.className = 'panel';
+      box.id = 'g-stats';
+      box.innerHTML =
+        `<div class='rank-line'><span>${E(rank[1])}</span><div><b>${rank[2]}</b><p class='muted'>Your chef rank for this round</p></div></div>` +
+        `<div class='stats'><div class='stat'><b>${sliced}</b><span>Sliced</span></div><div class='stat'><b>${bestCombo}</b><span>Best combo</span></div><div class='stat'><b>${acc}%</b><span>Accuracy</span></div><div class='stat'><b>${bombs}</b><span>Chilies hit</span></div></div>`;
+      $('g-result').insertAdjacentElement('beforebegin', box);
+    };
+
+    const finishRound = () => {
+      over = true;
+      cleanup();
+      items.forEach(i => i.el.remove());
+      sfx.end();
+      say('TIME!', 'rush');
+      $('g-score').textContent = score;
+      $('g-time').textContent = '0';
+      showStats();
+      setTimeout(() => { if (document.querySelector('#game.active')) onDone(score); }, 700);
+    };
+
+    const frame = now => {
+      if (over) return;
+      if (!document.querySelector('#game.active')) { over = true; cleanup(); return; } // you left the game: nothing is saved
+      if (!start) { start = now; last = now; }
+      curNow = now;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const rate = now < slowUntil ? 0.45 : 1;
+      gt += dt * rate;
+      const real = now - start;
+
+      if (wave < plan.waves.length && gt >= plan.waves[wave]) { say('RUSH!', 'rush'); wave++; }
+      while (idx < plan.length && plan[idx].t0 <= gt) spawn(plan[idx++]);
+
+      // move the items along their arcs
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        if (it.dead) { items.splice(i, 1); continue; }
+        const p = it.p, tau = gt - p.t0;
+        it.px = (p.x0 + p.vx * tau) * W;
+        it.py = (1 - (p.y0 + p.vy * tau - 0.5 * p.g * tau * tau)) * H;
+        it.el.style.transform = `translate(${it.px}px,${it.py}px) rotate(${p.spin * tau}rad)`;
+        if (tau > p.T) {
+          it.dead = true;
+          it.el.remove();
+          if (p.type !== 'bad') combo = 0; // you let a good one fall
+        }
+      }
+
+      // power-ups and the look of the board
+      const fr = now < frenzyUntil, sl = now < slowUntil;
+      arena.classList.toggle('frenzy', fr);
+      arena.classList.toggle('slow', sl);
+      arena.classList.toggle('hot', mult() >= 3);
+      const text = (fr ? `<span class='pw fr'>FRENZY ${Math.ceil((frenzyUntil - now) / 1000)}s</span>` : '') + (sl ? `<span class='pw sl'>SLOW-MO ${Math.ceil((slowUntil - now) / 1000)}s</span>` : '');
+      if (text !== powerText) { powerText = text; powers.innerHTML = text; }
+
+      // numbers on screen
+      shown += (score - shown) * Math.min(1, dt * 12);
+      $('g-score').textContent = Math.round(shown);
+      $('g-combo').textContent = 'x' + mult();
+      cmult.textContent = 'x' + mult();
+      cbar.style.width = (combo >= 15 ? 100 : (combo % 5) * 20) + '%';
+      const left = Math.max(0, ROUND_MS - real), secs = Math.ceil(left / 1000);
+      $('g-time').textContent = secs;
+      $('g-time').classList.toggle('urgent', secs <= 5);
+      $('g-bar').style.width = (left / ROUND_MS * 100) + '%';
+      if (secs <= 3 && secs > 0 && secs !== lastTick) { lastTick = secs; sfx.tick(); }
+
+      // juice and the slash trail
+      ctx.clearRect(0, 0, W, H);
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const q = parts[i];
+        q.life += dt;
+        if (q.life > q.max) { parts.splice(i, 1); continue; }
+        q.vy += 700 * dt;
+        q.x += q.vx * dt;
+        q.y += q.vy * dt;
+        ctx.globalAlpha = 1 - q.life / q.max;
+        ctx.fillStyle = q.color;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, q.size, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const nowMs = performance.now();
+      while (trail.length && nowMs - trail[0].t > 260) trail.shift();
+      ctx.lineCap = 'round';
+      ctx.shadowBlur = 14;
+      ctx.shadowColor = fr ? '#ffb400' : '#ffffff';
+      for (let i = 1; i < trail.length; i++) {
+        const a = trail[i - 1], b = trail[i], age = (nowMs - b.t) / 260;
+        if (b.brk) continue;
+        ctx.strokeStyle = (fr ? 'rgba(255,190,40,' : 'rgba(255,255,255,') + (1 - age) + ')';
+        ctx.lineWidth = 7 * (1 - age) + 1;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.shadowBlur = 0;
+
+      if (real >= ROUND_MS) { finishRound(); return; }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return { stop: () => { over = true; cleanup(); } };
+  }
+
+  window.ChopEngine = { play };
 })();
 </script>
 </body>
