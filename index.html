@@ -3,7 +3,8 @@
 <head>
 <meta charset='UTF-8'>
 <meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>
-<meta name='theme-color' content='#fff4e6'>
+<meta name='theme-color' content='#fff4e6' media='(prefers-color-scheme: light)'>
+<meta name='theme-color' content='#1b1510' media='(prefers-color-scheme: dark)'>
 <title>Fridge Chef</title>
 <link rel='preconnect' href='https://fonts.googleapis.com'>
 <link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
@@ -344,6 +345,22 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
   .arena{height:min(54vh,430px);touch-action:none}
   .chop{width:62px;height:62px;margin:-31px 0 0 -31px}
   .game-hud b{font-size:1.4rem}
+}
+  /* ===== Phone tab bar and white band fix ===== */
+.tabbar{display:none}
+@media(max-width:700px){
+  html{background-color:var(--bg1);color-scheme:light dark}
+  .nav{border-bottom:none}
+  .nav-group,.nav-in>.btn{display:none}
+  .tabbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:45;padding:6px;border-radius:26px;background:var(--bar);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 8px 28px rgba(0,0,0,.3)}
+  .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:8px 2px;border:none;border-radius:20px;background:none;color:var(--muted);font:700 .68rem var(--font-body);cursor:pointer;transition:background .2s,color .2s}
+  .tab .ti{font-size:1.3rem;line-height:1}
+  .tab .tl{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tab.on{background:linear-gradient(145deg,var(--accent2),var(--accent));color:#fff}
+  .tab:active{transform:scale(.95)}
+  .ad-banner{bottom:calc(86px + env(safe-area-inset-bottom));border-top:none}
+  .screen{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+  .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 }
 </style>
 </head>
@@ -1852,6 +1869,63 @@ const SLEVELS = [
   playBtn.textContent = 'Play';
   playBtn.onclick = () => openGames();
   document.querySelector('.nav-group').prepend(playBtn);
+})();
+</script>
+  <script>
+// ===== Phone tab bar =====
+(function () {
+  const nav = document.querySelector('.nav');
+  const find = test => [...nav.querySelectorAll('.btn')].find(test);
+  const srcPhoto = find(b => /new photo/i.test(b.textContent));
+  const srcPlay = find(b => b.textContent.trim() === 'Play');
+  const srcFriends = find(b => b.textContent.trim() === 'Friends');
+  const srcMe = document.getElementById('nav-me');
+  const E = c => String.fromCodePoint(c);
+  const tabs = [];
+  const bar = document.createElement('nav');
+  bar.className = 'tabbar';
+
+  const add = (key, src, icon, label) => {
+    if (!src) return;
+    const b = document.createElement('button');
+    b.className = 'tab';
+    b.innerHTML = `<span class='ti'></span><span class='tl'></span>`;
+    b.querySelector('.ti').textContent = icon;
+    b.querySelector('.tl').textContent = label;
+    b.onclick = () => src.click(); // uses the original button, so nothing else changes
+    bar.appendChild(b);
+    tabs.push({ key, b });
+  };
+  add('cook', srcPhoto, E(0x1F373), 'Cook');
+  add('play', srcPlay, E(0x1F3AE), 'Play');
+  add('friends', srcFriends, E(0x1F465), 'Friends');
+  add('me', srcMe, E(0x1F464), 'Me');
+  document.body.appendChild(bar);
+
+  // The Me tab shows your avatar and name once you are signed in
+  const meTab = tabs.find(t => t.key === 'me');
+  const syncMe = () => {
+    if (!meTab) return;
+    const txt = srcMe.textContent.trim();
+    const i = txt.indexOf(' ');
+    const named = i > 0 && txt !== 'Sign in' && txt !== 'Finish profile';
+    meTab.b.querySelector('.ti').textContent = named ? txt.slice(0, i) : E(0x1F464);
+    meTab.b.querySelector('.tl').textContent = named ? txt.slice(i + 1) : txt;
+  };
+  if (srcMe) {
+    new MutationObserver(syncMe).observe(srcMe, { childList: true, characterData: true, subtree: true });
+    syncMe();
+  }
+
+  // Light up the tab of the page you are on
+  const screenToTab = { home: 'cook', loading: 'cook', results: 'cook', cook: 'cook', finish: 'cook', games: 'play', game: 'play', community: 'friends', friend: 'friends', auth: 'me', 'profile-edit': 'me' };
+  const mark = () => {
+    const s = document.querySelector('.screen.active');
+    const key = s ? screenToTab[s.id] : 'cook';
+    tabs.forEach(t => t.b.classList.toggle('on', t.key === key));
+  };
+  new MutationObserver(mark).observe(document.querySelector('main'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+  mark();
 })();
 </script>
 </body>
