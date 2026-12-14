@@ -417,6 +417,18 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .screen>p.muted:only-child{font-size:0}
 .screen>p.muted:only-child::before{content:'';display:block;width:36px;height:36px;margin:70px auto 0;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:aspin .8s linear infinite}
 @keyframes aspin{to{transform:rotate(360deg)}}
+  /* ===== Result screen ===== */
+.result{text-align:center}
+.vs{display:flex;align-items:stretch;justify-content:center;gap:10px;margin:16px 0}
+.vs-card{flex:1;max-width:190px;min-width:0;padding:14px 8px;border-radius:18px;background:var(--bg1);border:2px solid transparent;display:flex;flex-direction:column;align-items:center;gap:4px}
+.vs-card.win{border-color:#ffb400;box-shadow:0 0 24px rgba(255,180,0,.35)}
+.vs-card.lose{opacity:.75}
+.vs-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}
+.vs-score{font-family:var(--font-head);font-size:2.6rem;font-weight:800;color:var(--accent-dark);line-height:1}
+.vs-x{align-self:center;font-weight:800;color:var(--muted)}
+.vs-note{margin:6px 0 4px;line-height:1.5}
+.result .nav-row{flex-wrap:wrap}
+.result .nav-row .btn{flex:1 1 140px}
 </style>
 </head>
 <body>
@@ -1767,32 +1779,86 @@ const SLEVELS = [
     return { title: 'A tie!', text: `${mine} each. You earned +${pts} game points. Rematch?`, done: true };
   }
 
-  async function finish(duel, score) {
+   async function finish(duel, score) {
     const res = $('g-result');
+    const meP = FC.S.profile || { avatar_emoji: '', color: 'orange' };
+    const scoreHtml = n => `<div class='vs-score' data-n='${n}'>0</div>`;
+    const card = (p, label, valueHtml, cls) =>
+      `<div class='vs-card ${cls || ''}'>${FC.avatar(p)}<b class='vs-name'>${label}</b>${valueHtml}<span class='muted small'>score</span></div>`;
+
+    // Wire up the buttons of the result screen
+    const bind = otherId => {
+      res.querySelectorAll('[data-act]').forEach(b => {
+        const act = b.dataset.act;
+        b.onclick = () => {
+          if (act === 'games') openGames();
+          else if (act === 'home') show('home');
+          else if (act === 'again') launch(null);
+          else if (act === 'rematch') challenge(otherId);
+        };
+      });
+    };
+    // Numbers count up
+    const animate = () => res.querySelectorAll('.vs-score[data-n]').forEach(el => {
+      const target = Number(el.dataset.n), t0 = performance.now();
+      const tick = now => {
+        const p = Math.min(1, (now - t0) / 900);
+        el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+    // Practice round: no friend, no points
     if (!duel) {
-      const best = Math.max(score, getBest());
+      const prev = getBest(), best = Math.max(score, prev), record = score > prev && score > 0;
       try { localStorage.setItem(BEST, String(best)); } catch (e) {}
-      res.innerHTML = `<div class='panel'><h2>Time is up!</h2><p>You scored <b>${score}</b>. Your best practice score is <b>${best}</b>.</p><div class='nav-row'><button class='btn secondary' id='r-back'>Back to games</button><button class='btn' id='r-again'>Play again</button></div></div>`;
-      $('r-back').onclick = () => openGames();
-      $('r-again').onclick = () => launch(null);
+      res.innerHTML = `<div class='panel result'><h2>Time is up!</h2>
+        <div class='vs'>${card(meP, 'You', scoreHtml(score))}</div>
+        <p class='vs-note'>${record ? '<b>New personal record!</b> ' : ''}Your best practice score is <b>${best}</b>.</p>
+        <div class='nav-row'><button class='btn' data-act='again'>Play again</button><button class='btn secondary' data-act='games'>Back to games</button><button class='btn secondary' data-act='home'>Home</button></div></div>`;
+      bind(null);
+      animate();
+      if (record && typeof confetti === 'function') confetti();
       return;
     }
-    res.innerHTML = `<div class='panel'><h2>Time is up!</h2><p>You scored <b>${score}</b>. Saving&hellip;</p></div>`;
+
+    // Duel: save the score first
+    res.innerHTML = `<div class='panel result'><h2>Time is up!</h2><div class='vs'>${card(meP, 'You', scoreHtml(score))}</div><p class='vs-note'>Saving&hellip;</p></div>`;
+    animate();
     const saved = await sb.rpc('submit_duel_score', { duel_id: duel.id, score });
     if (saved.error) {
-      res.innerHTML = `<div class='panel'><h2>Could not save your score</h2><p class='muted'>${esc(saved.error.message)}</p><button class='btn secondary' id='r-back'>Back to games</button></div>`;
-      $('r-back').onclick = () => openGames();
+      res.innerHTML = `<div class='panel result'><h2>Could not save your score</h2><p class='muted'>${esc(saved.error.message)}</p><div class='nav-row'><button class='btn secondary' data-act='games'>Back to games</button><button class='btn secondary' data-act='home'>Home</button></div></div>`;
+      bind(null);
       return;
     }
+
+    // Then load the duel again to see if your friend has played
     const fresh = await sb.from('duels').select('*').eq('id', duel.id).single();
     const d = fresh.data || duel;
-    const me = FC.S.user.id, otherId = d.challenger === me ? d.opponent : d.challenger;
-    const other = FC.S.people[otherId];
-    const o = outcome(d, other ? FC.nameOf(other) : 'your friend');
-    res.innerHTML = `<div class='panel'><h2>${o.title}</h2><p>${o.text}</p><div class='nav-row'><button class='btn secondary' id='r-back'>Back to games</button>${o.done ? `<button class='btn' id='r-re'>Rematch</button>` : ''}</div></div>`;
-    $('r-back').onclick = () => openGames();
-    if (o.done) $('r-re').onclick = () => challenge(otherId);
-    if (o.win && typeof confetti === 'function') confetti();
+    const uid = FC.S.user.id, isC = d.challenger === uid;
+    const otherId = isC ? d.opponent : d.challenger;
+    const other = FC.S.people[otherId] || { username: 'friend', display_name: 'Your friend', avatar_emoji: '', color: 'orange' };
+    const savedMine = isC ? d.challenger_score : d.opponent_score;
+    const mine = savedMine != null ? savedMine : score;
+    const theirs = isC ? d.opponent_score : d.challenger_score;
+    const done = theirs != null;
+    const win = done && mine > theirs, lose = done && mine < theirs;
+    const pts = done ? (typeof duelPoints === 'function' ? duelPoints(mine, theirs) : (win ? 20 : (lose ? 5 : 10))) : 0;
+    const title = !done ? 'Score saved!' : (win ? 'You won!' : (lose ? 'So close!' : 'A tie!'));
+    const name = FC.nameOf(other);
+
+    res.innerHTML = `<div class='panel result'><h2>${title}</h2>
+      <div class='vs'>
+        ${card(meP, win ? '&#128081; You' : 'You', scoreHtml(mine), win ? 'win' : (lose ? 'lose' : ''))}
+        <span class='vs-x'>VS</span>
+        ${card(other, lose ? '&#128081; ' + name : name, done ? scoreHtml(theirs) : `<div class='vs-score'>?</div>`, lose ? 'win' : (win ? 'lose' : ''))}
+      </div>
+      <p class='vs-note'>${done ? `You earned <b>+${pts} game points</b> (win 20, tie 10, loss 5).` : `<b>${name}</b> has not played yet. When they do, their score and your game points show up here and in Games.`}</p>
+      <div class='nav-row'>${done ? `<button class='btn' data-act='rematch'>Rematch</button>` : `<button class='btn' data-act='again'>Practice</button>`}<button class='btn secondary' data-act='games'>Back to games</button><button class='btn secondary' data-act='home'>Home</button></div></div>`;
+    bind(otherId);
+    animate();
+    if (win && typeof confetti === 'function') confetti();
   }
 
   // ---------- the games lobby ----------
