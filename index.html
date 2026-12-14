@@ -413,6 +413,10 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .rank-line>span{font-size:2.6rem}
 .rank-line p{margin:2px 0 0;font-size:.85rem}
 @media(max-width:700px){.banner{font-size:1.9rem}.banner.rush{font-size:2.3rem}}
+  /* ===== Loading spinner ===== */
+.screen>p.muted:only-child{font-size:0}
+.screen>p.muted:only-child::before{content:'';display:block;width:36px;height:36px;margin:70px auto 0;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:aspin .8s linear infinite}
+@keyframes aspin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -1923,63 +1927,6 @@ const SLEVELS = [
 })();
 </script>
   <script>
-// ===== Phone tab bar =====
-(function () {
-  const nav = document.querySelector('.nav');
-  const find = test => [...nav.querySelectorAll('.btn')].find(test);
-  const srcPhoto = find(b => /new photo/i.test(b.textContent));
-  const srcPlay = find(b => b.textContent.trim() === 'Play');
-  const srcFriends = find(b => b.textContent.trim() === 'Friends');
-  const srcMe = document.getElementById('nav-me');
-  const E = c => String.fromCodePoint(c);
-  const tabs = [];
-  const bar = document.createElement('nav');
-  bar.className = 'tabbar';
-
-  const add = (key, src, icon, label) => {
-    if (!src) return;
-    const b = document.createElement('button');
-    b.className = 'tab';
-    b.innerHTML = `<span class='ti'></span><span class='tl'></span>`;
-    b.querySelector('.ti').textContent = icon;
-    b.querySelector('.tl').textContent = label;
-    b.onclick = () => src.click(); // uses the original button, so nothing else changes
-    bar.appendChild(b);
-    tabs.push({ key, b });
-  };
-  add('cook', srcPhoto, E(0x1F373), 'Cook');
-  add('play', srcPlay, E(0x1F3AE), 'Play');
-  add('friends', srcFriends, E(0x1F465), 'Friends');
-  add('me', srcMe, E(0x1F464), 'Me');
-  document.body.appendChild(bar);
-
-  // The Me tab shows your avatar and name once you are signed in
-  const meTab = tabs.find(t => t.key === 'me');
-  const syncMe = () => {
-    if (!meTab) return;
-    const txt = srcMe.textContent.trim();
-    const i = txt.indexOf(' ');
-    const named = i > 0 && txt !== 'Sign in' && txt !== 'Finish profile';
-    meTab.b.querySelector('.ti').textContent = named ? txt.slice(0, i) : E(0x1F464);
-    meTab.b.querySelector('.tl').textContent = named ? txt.slice(i + 1) : txt;
-  };
-  if (srcMe) {
-    new MutationObserver(syncMe).observe(srcMe, { childList: true, characterData: true, subtree: true });
-    syncMe();
-  }
-
-  // Light up the tab of the page you are on
-  const screenToTab = { home: 'cook', loading: 'cook', results: 'cook', cook: 'cook', finish: 'cook', games: 'play', game: 'play', community: 'friends', friend: 'friends', auth: 'me', 'profile-edit': 'me' };
-  const mark = () => {
-    const s = document.querySelector('.screen.active');
-    const key = s ? screenToTab[s.id] : 'cook';
-    tabs.forEach(t => t.b.classList.toggle('on', t.key === key));
-  };
-  new MutationObserver(mark).observe(document.querySelector('main'), { subtree: true, attributes: true, attributeFilter: ['class'] });
-  mark();
-})();
-</script>
-  <script>
 // ===== Veggie Chop 2.0: the action engine =====
 (function () {
   const E = c => String.fromCodePoint(c);
@@ -2371,6 +2318,72 @@ const SLEVELS = [
   }
 
   window.ChopEngine = { play };
+})();
+</script>
+  <script>
+// ===== Phone tab bar =====
+(function () {
+  const nav = document.querySelector('.nav');
+  const find = test => [...nav.querySelectorAll('.btn')].find(test);
+  const srcPhoto = find(b => /new photo/i.test(b.textContent));
+  const srcPlay = find(b => b.textContent.trim() === 'Play');
+  const srcFriends = find(b => b.textContent.trim() === 'Friends');
+  const srcMe = document.getElementById('nav-me');
+  const E = c => String.fromCodePoint(c);
+  const tabs = [];
+  let pending = null; // the tab you just tapped
+  const bar = document.createElement('nav');
+  bar.className = 'tabbar';
+
+  const add = (key, src, icon, label) => {
+    if (!src) return;
+    const b = document.createElement('button');
+    const entry = { key, b };
+    b.className = 'tab';
+    b.innerHTML = `<span class='ti'></span><span class='tl'></span>`;
+    b.querySelector('.ti').textContent = icon;
+    b.querySelector('.tl').textContent = label;
+    b.onclick = () => {
+      pending = key;
+      tabs.forEach(t => t.b.classList.toggle('on', t === entry)); // light up right away
+      src.click(); // uses the original button, so nothing else changes
+    };
+    bar.appendChild(b);
+    tabs.push(entry);
+  };
+  add('cook', srcPhoto, E(0x1F373), 'Cook');
+  add('play', srcPlay, E(0x1F3AE), 'Play');
+  add('friends', srcFriends, E(0x1F465), 'Friends');
+  add('me', srcMe, E(0x1F464), 'Me');
+  document.body.appendChild(bar);
+
+  // The Me tab shows your avatar and name once you are signed in
+  const meTab = tabs.find(t => t.key === 'me');
+  const syncMe = () => {
+    if (!meTab) return;
+    const txt = srcMe.textContent.trim();
+    const i = txt.indexOf(' ');
+    const named = i > 0 && txt !== 'Sign in' && txt !== 'Finish profile';
+    meTab.b.querySelector('.ti').textContent = named ? txt.slice(0, i) : E(0x1F464);
+    meTab.b.querySelector('.tl').textContent = named ? txt.slice(i + 1) : txt;
+  };
+  if (srcMe) {
+    new MutationObserver(syncMe).observe(srcMe, { childList: true, characterData: true, subtree: true });
+    syncMe();
+  }
+
+  // Light up the tab of the page you are on
+  const screenToTab = { home: 'cook', loading: 'cook', results: 'cook', cook: 'cook', finish: 'cook', games: 'play', game: 'play', community: 'friends', friend: 'friends', auth: 'me', 'profile-edit': 'me' };
+  const mark = () => {
+    const s = document.querySelector('.screen.active');
+    if (!s || s.id !== 'friend') pending = null;
+    let key = s ? screenToTab[s.id] : 'cook';
+    // Your own profile and a friend's profile use the same screen. Your own has an Edit profile button.
+    if (s && s.id === 'friend') key = (pending === 'me' || document.getElementById('fr-edit')) ? 'me' : 'friends';
+    tabs.forEach(t => t.b.classList.toggle('on', t.key === key));
+  };
+  new MutationObserver(mark).observe(document.querySelector('main'), { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  mark();
 })();
 </script>
 </body>
