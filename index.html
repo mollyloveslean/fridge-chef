@@ -429,6 +429,22 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .vs-note{margin:6px 0 4px;line-height:1.5}
 .result .nav-row{flex-wrap:wrap}
 .result .nav-row .btn{flex:1 1 140px}
+  /* ===== Realistic veggies ===== */
+.arena .stain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.it{width:76px;height:76px;margin:-38px 0 0 -38px;font-size:0}
+.it svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 6px 5px rgba(0,0,0,.5))}
+.it.gold svg{filter:drop-shadow(0 0 14px #ffd60a) drop-shadow(0 0 4px #fff)}
+.it.bad svg{filter:drop-shadow(0 0 14px #ff2d2d)}
+.it.ice svg{filter:drop-shadow(0 0 14px #5ac8fa)}
+.it.boss{width:124px;height:124px;margin:-62px 0 0 -62px}
+.it.boss svg{filter:drop-shadow(0 0 18px #ff9f1c)}
+.it .hp{right:4px;top:4px}
+.half{left:-38px;top:-38px;width:76px;height:76px;font-size:0}
+.half.big{left:-62px;top:-62px;width:124px;height:124px}
+.half.l,.half.r{clip-path:none;animation:ahalf .85s cubic-bezier(.3,.5,.7,1) forwards}
+.half .spin{display:block;width:100%;height:100%;transform:rotate(var(--cut,0rad))}
+.half svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 4px 4px rgba(0,0,0,.4))}
+@keyframes ahalf{to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}}
 </style>
 </head>
 <body>
@@ -1990,6 +2006,66 @@ const SLEVELS = [
   playBtn.textContent = 'Play';
   playBtn.onclick = () => openGames();
   document.querySelector('.nav-group').prepend(playBtn);
+})();
+</script>
+  <script>
+// ===== Veggie Chop art: realistic drawn veggies =====
+(function () {
+  const DEFS = `
+    <radialGradient id='g-tom' cx='.35' cy='.3' r='.85'><stop offset='0' stop-color='#ff9a8c'/><stop offset='.45' stop-color='#e63946'/><stop offset='1' stop-color='#9e1520'/></radialGradient>
+    <linearGradient id='g-car' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#ffb35c'/><stop offset='.5' stop-color='#ff7a00'/><stop offset='1' stop-color='#b84f00'/></linearGradient>
+    <radialGradient id='g-bro' cx='.4' cy='.3' r='.8'><stop offset='0' stop-color='#9be36f'/><stop offset='1' stop-color='#2a7f2e'/></radialGradient>
+    <linearGradient id='g-stem' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#b8e08a'/><stop offset='1' stop-color='#6aa84f'/></linearGradient>
+    <linearGradient id='g-corn' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#ffe680'/><stop offset='.6' stop-color='#f6c312'/><stop offset='1' stop-color='#d99a00'/></linearGradient>
+    <pattern id='p-kern' width='9' height='9' patternUnits='userSpaceOnUse'><circle cx='4.5' cy='4.5' r='3.2' fill='rgba(255,255,255,.28)'/><circle cx='4.5' cy='4.5' r='3.2' fill='none' stroke='rgba(150,90,0,.35)' stroke-width='.8'/></pattern>
+    <linearGradient id='g-leaf' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#7ed957'/><stop offset='1' stop-color='#2e7d32'/></linearGradient>
+    <linearGradient id='g-egg' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#b27be0'/><stop offset='.55' stop-color='#5b2a91'/><stop offset='1' stop-color='#2f0f55'/></linearGradient>
+    <linearGradient id='g-cuc' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#8fd45a'/><stop offset='.5' stop-color='#3f9b32'/><stop offset='1' stop-color='#256d22'/></linearGradient>
+    <radialGradient id='g-mush' cx='.4' cy='.3' r='.85'><stop offset='0' stop-color='#e8c9a4'/><stop offset='1' stop-color='#8f6238'/></radialGradient>
+    <linearGradient id='g-mstem' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#f6ecdc'/><stop offset='1' stop-color='#cdb48c'/></linearGradient>
+    <radialGradient id='g-onion' cx='.4' cy='.35' r='.8'><stop offset='0' stop-color='#f8e1ff'/><stop offset='.55' stop-color='#bb6bcd'/><stop offset='1' stop-color='#7a2d8c'/></radialGradient>
+    <linearGradient id='g-chili' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#ff7a6a'/><stop offset='.5' stop-color='#d90f0f'/><stop offset='1' stop-color='#7a0000'/></linearGradient>
+    <radialGradient id='g-gold' cx='.4' cy='.35' r='.8'><stop offset='0' stop-color='#fff6b0'/><stop offset='.5' stop-color='#ffc800'/><stop offset='1' stop-color='#c98a00'/></radialGradient>
+    <linearGradient id='g-ice' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#e8f9ff' stop-opacity='.95'/><stop offset='1' stop-color='#5fb4ec' stop-opacity='.75'/></linearGradient>
+    <radialGradient id='g-pump' cx='.4' cy='.3' r='.85'><stop offset='0' stop-color='#ffc36b'/><stop offset='.55' stop-color='#ff7a00'/><stop offset='1' stop-color='#b24800'/></radialGradient>`;
+
+  // svg = the whole veggie. flesh = the color you see on the cut. seed = optional seeds on the cut. juice = the color of the splashes.
+  const ART = {
+    tomato: { flesh: '#ff5a4f', seed: '#ffe9a0', juice: '#e63946', svg: `<path d='M50 22C26 20 10 38 12 58c2 22 20 34 38 34s36-12 38-34C90 38 74 20 50 22z' fill='url(#g-tom)'/><path d='M27 40c6-10 18-13 28-9' stroke='rgba(255,255,255,.65)' stroke-width='5' stroke-linecap='round' fill='none'/><ellipse cx='70' cy='66' rx='4' ry='7' fill='rgba(255,255,255,.18)' transform='rotate(-20 70 66)'/><path d='M50 26l-12-7 10-1-4-9 8 6 4-9 3 10 11-5-6 10 11 3-12 3 3 8-9-5-7 8-1-9-9 2z' fill='url(#g-leaf)'/>` },
+    carrot: { flesh: '#ff9d33', juice: '#ff8a2b', svg: `<g transform='rotate(35 50 52)'><path d='M50 16c11 0 15 9 13 23L55 92c-1 4-9 4-10 0L37 39C35 25 39 16 50 16z' fill='url(#g-car)'/><path d='M42 42h11M41 56h12M44 70h8' stroke='rgba(120,50,0,.5)' stroke-width='2.2' stroke-linecap='round'/><path d='M43 26c-3 9-3 20-1 30' stroke='rgba(255,255,255,.45)' stroke-width='3.5' stroke-linecap='round' fill='none'/><path d='M45 17c-8-6-11-13-7-15 6 2 8 8 7 15zM50 16c-1-9 1-14 6-15 3 5 0 11-6 15zM55 18c6-5 11-6 13-3-2 6-8 6-13 3z' fill='url(#g-leaf)'/></g>` },
+    broccoli: { flesh: '#9fe56f', juice: '#4caf3a', svg: `<path d='M41 62h18l5 32H36z' fill='url(#g-stem)'/><path d='M44 62l-3 30M56 62l3 30' stroke='rgba(70,120,40,.35)' stroke-width='2'/><g fill='url(#g-bro)'><circle cx='29' cy='44' r='19'/><circle cx='50' cy='30' r='21'/><circle cx='71' cy='44' r='19'/><circle cx='39' cy='56' r='17'/><circle cx='61' cy='56' r='17'/></g><g fill='rgba(15,80,25,.3)'><circle cx='24' cy='40' r='3'/><circle cx='36' cy='48' r='2.5'/><circle cx='46' cy='24' r='3'/><circle cx='58' cy='34' r='2.5'/><circle cx='68' cy='44' r='3'/><circle cx='78' cy='50' r='2.5'/><circle cx='50' cy='58' r='3'/></g><g fill='rgba(255,255,255,.28)'><circle cx='40' cy='20' r='3.5'/><circle cx='22' cy='34' r='3'/><circle cx='64' cy='28' r='3'/></g>` },
+    corn: { flesh: '#ffec80', juice: '#f4d03f', svg: `<ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#g-corn)'/><ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#p-kern)'/><path d='M38 20c-4 12-4 28 0 44' stroke='rgba(255,255,255,.4)' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M50 92C27 88 22 62 33 48c-4 18 6 34 17 44zM50 92c23-4 28-30 17-44 4 18-6 34-17 44z' fill='url(#g-leaf)'/>` },
+    eggplant: { flesh: '#efe3b0', seed: '#8a6a3a', juice: '#7b3fa0', svg: `<path d='M62 20c15 13 21 37 9 61-8 14-27 17-35 7C27 76 34 42 52 25z' fill='url(#g-egg)'/><path d='M44 34c-6 11-9 24-7 38' stroke='rgba(255,255,255,.4)' stroke-width='4.5' stroke-linecap='round' fill='none'/><path d='M50 27l9-9 9 5-3 9-11 3z' fill='url(#g-leaf)'/><path d='M62 18c0-6 2-11 7-14' stroke='#3f7d2c' stroke-width='5' stroke-linecap='round' fill='none'/>` },
+    cucumber: { flesh: '#d9f2a2', seed: '#f3fbd6', juice: '#7ccf4a', svg: `<g transform='rotate(-32 50 50)'><rect x='36' y='5' width='28' height='90' rx='14' fill='url(#g-cuc)'/><g fill='rgba(255,255,255,.32)'><circle cx='44' cy='22' r='1.8'/><circle cx='54' cy='30' r='1.8'/><circle cx='45' cy='42' r='1.8'/><circle cx='55' cy='54' r='1.8'/><circle cx='45' cy='66' r='1.8'/><circle cx='54' cy='78' r='1.8'/></g><path d='M43 14c-3 22-3 52 0 74' stroke='rgba(215,245,150,.55)' stroke-width='3.5' stroke-linecap='round' fill='none'/><rect x='44' y='2' width='12' height='6' rx='3' fill='#4f7f2a'/></g>` },
+    mushroom: { flesh: '#f4e9d9', juice: '#c9a27e', svg: `<path d='M43 54h14l4 34c0 4-22 4-22 0z' fill='url(#g-mstem)'/><path d='M8 58C8 28 28 12 50 12s42 16 42 46c0 5-8 7-42 7S8 63 8 58z' fill='url(#g-mush)'/><path d='M22 36c6-9 17-14 28-14' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><g fill='rgba(255,255,255,.32)'><circle cx='64' cy='30' r='4'/><circle cx='76' cy='44' r='3'/><circle cx='52' cy='40' r='2.5'/></g><path d='M16 60c12 4 56 4 68 0' stroke='rgba(90,55,25,.35)' stroke-width='3' fill='none'/>` },
+    onion: { flesh: '#f8eefd', juice: '#e9d8ff', svg: `<path d='M50 12c6 11 28 19 35 40 6 21-9 40-35 40S9 73 15 52c8-21 29-29 35-40z' fill='url(#g-onion)'/><path d='M50 16c-15 25-16 57 0 76M50 16c15 25 16 57 0 76M33 28c-9 20-7 44 4 60M67 28c9 20 7 44-4 60' stroke='rgba(110,35,110,.4)' stroke-width='2' fill='none'/><path d='M50 12c-3-6-1-10 4-12' stroke='#cdb07a' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M26 38c4-8 10-13 17-16' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M42 92c2 5 5 8 8 8s6-3 8-8' stroke='#e8d6b0' stroke-width='3' fill='none'/>` },
+    chili: { flesh: '#ff8a7a', seed: '#ffe9a0', juice: '#ff3b30', svg: `<path d='M30 22c22-3 46 9 52 42 2 14-4 25-10 29-2-18-9-31-27-37-12-4-19-11-15-34z' fill='url(#g-chili)'/><path d='M36 26c-2-9 0-15 7-18 3 4 2 10-2 17z' fill='url(#g-leaf)'/><path d='M40 34c11 2 22 9 28 24' stroke='rgba(255,255,255,.55)' stroke-width='4.5' stroke-linecap='round' fill='none'/>` },
+    gold: { flesh: '#fff2a0', juice: '#ffd60a', svg: `<path d='M50 5l13 28 31 4-23 21 6 31-27-15-27 15 6-31L6 37l31-4z' fill='url(#g-gold)' stroke='#b8860b' stroke-width='3' stroke-linejoin='round'/><path d='M50 16l8 19 20 3-15 14' stroke='rgba(255,255,255,.6)' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/><circle cx='36' cy='34' r='3' fill='#fff' opacity='.8'/>` },
+    ice: { flesh: '#e8f9ff', juice: '#7fd8ff', svg: `<rect x='14' y='14' width='72' height='72' rx='15' fill='url(#g-ice)' stroke='rgba(255,255,255,.85)' stroke-width='3'/><path d='M24 26h30M24 26v24' stroke='rgba(255,255,255,.85)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M30 70l16-16 14 10 12-14' stroke='rgba(255,255,255,.55)' stroke-width='2.5' stroke-linecap='round' fill='none'/><circle cx='66' cy='32' r='4' fill='rgba(255,255,255,.7)'/>` },
+    pumpkin: { flesh: '#ffb347', seed: '#fff0c0', juice: '#ff9f1c', svg: `<ellipse cx='50' cy='60' rx='44' ry='34' fill='url(#g-pump)'/><path d='M50 26c-16 7-24 20-24 34s8 27 24 34M50 26c16 7 24 20 24 34s-8 27-24 34' stroke='rgba(150,60,0,.5)' stroke-width='3.5' fill='none'/><path d='M50 26v-15l9-7' stroke='#5a7d2a' stroke-width='9' stroke-linecap='round' fill='none'/><path d='M20 48c4-9 11-15 20-18' stroke='rgba(255,255,255,.45)' stroke-width='5.5' stroke-linecap='round' fill='none'/>` }
+  };
+
+  // The shared colors and patterns are added to the page once
+  function install() {
+    if (document.getElementById('chop-defs')) return;
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.id = 'chop-defs';
+    s.setAttribute('width', '0');
+    s.setAttribute('height', '0');
+    s.style.position = 'absolute';
+    s.innerHTML = `<defs>${DEFS}</defs>`;
+    document.body.appendChild(s);
+  }
+  const whole = key => `<svg viewBox='0 0 100 100'>${ART[key].svg}</svg>`;
+  // One half of a cut veggie: the same drawing, cut in the middle, with the flesh showing on the cut
+  function half(key, side) {
+    const v = ART[key], x = side === 'l' ? 44 : 50, cx = x + 3;
+    const seeds = v.seed ? [26, 42, 58, 74].map(y => `<circle cx='${cx}' cy='${y}' r='1.7' fill='${v.seed}'/>`).join('') : '';
+    return `<svg viewBox='0 0 100 100'><clipPath id='cp-${side}'><rect x='${side === 'l' ? 0 : 50}' y='0' width='50' height='100'/></clipPath><g clip-path='url(#cp-${side})'>${v.svg}</g><rect x='${x}' y='12' width='6' height='76' rx='3' fill='${v.flesh}'/><rect x='${side === 'l' ? x + 3.5 : x}' y='12' width='2.5' height='76' rx='1.2' fill='rgba(255,255,255,.5)'/>${seeds}</svg>`;
+  }
+  const juice = key => (ART[key] && ART[key].juice) || '#ffffff';
+
+  window.ChopArt = { install, whole, half, juice };
 })();
 </script>
   <script>
