@@ -149,6 +149,36 @@ def home():
     return send_from_directory('.', 'index.html')
 
 
+@app.get('/manifest.webmanifest')
+def app_manifest():
+    response = send_from_directory('.', 'manifest.webmanifest', mimetype='application/manifest+json')
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
+@app.get('/service-worker.js')
+def app_service_worker():
+    response = send_from_directory('.', 'service-worker.js', mimetype='application/javascript')
+    # Service worker updates should be checked instead of being pinned by an intermediary cache.
+    response.headers['Cache-Control'] = 'no-cache'
+    response.headers['Service-Worker-Allowed'] = '/'
+    return response
+
+
+@app.get('/icons/<path:filename>')
+def app_icon(filename):
+    allowed_icons = {
+        'icon-192.png',
+        'icon-512.png',
+        'icon-512-maskable.png',
+        'apple-touch-icon.png',
+    }
+    if filename not in allowed_icons:
+        return jsonify({'error': 'Icon not found.'}), 404
+    icon_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons')
+    return send_from_directory(icon_dir, filename, max_age=86400)
+
+
 @app.get('/health')
 def health():
     return 'ok'

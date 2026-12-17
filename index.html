@@ -5,6 +5,12 @@
 <meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>
 <meta name='theme-color' content='#fff4e6' media='(prefers-color-scheme: light)'>
 <meta name='theme-color' content='#1b1510' media='(prefers-color-scheme: dark)'>
+<meta name='apple-mobile-web-app-capable' content='yes'>
+<meta name='apple-mobile-web-app-status-bar-style' content='default'>
+<meta name='mobile-web-app-capable' content='yes'>
+<link rel='manifest' href='/manifest.webmanifest'>
+<link rel='icon' type='image/png' sizes='192x192' href='/icons/icon-192.png'>
+<link rel='apple-touch-icon' href='/icons/apple-touch-icon.png'>
 <title>Fridge Chef</title>
 <link rel='preconnect' href='https://fonts.googleapis.com'>
 <link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
@@ -451,6 +457,16 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .endcard b{font-size:2.2rem;font-weight:800;color:#ffb400}
 .endcard span{font-size:3.2rem;font-weight:800;line-height:1}
 .endcard small{font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;opacity:.7;font-family:var(--font-body)}
+/* ===== PWA install and offline status ===== */
+#install-app[hidden]{display:none!important}
+.pwa-dialog{width:min(92vw,440px);border:1px solid var(--line);border-radius:22px;padding:26px;background:var(--card);color:var(--ink);box-shadow:0 24px 80px rgba(0,0,0,.28)}
+.pwa-dialog::backdrop{background:rgba(20,12,6,.55);backdrop-filter:blur(4px)}
+.pwa-dialog h2{font-size:1.55rem;margin-bottom:8px}
+.pwa-dialog p{line-height:1.55;color:var(--muted)}
+.pwa-dialog ol{padding-left:22px;line-height:1.65}
+.pwa-dialog .nav-row{margin-top:18px}
+.pwa-offline{position:fixed;z-index:80;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,560px);padding:12px 16px;border-radius:14px;background:#30241b;color:#fff;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:.88rem}
+.pwa-offline[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -566,6 +582,19 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
   </section>
 
 </main>
+
+<div id='pwa-offline' class='pwa-offline' role='status' aria-live='polite' hidden>You are offline. AI cooking, friends and saved online data need an internet connection.</div>
+<dialog id='pwa-help' class='pwa-dialog' aria-labelledby='pwa-help-title'>
+  <h2 id='pwa-help-title'>Install Fridge Chef</h2>
+  <p>To add Fridge Chef to your iPhone home screen:</p>
+  <ol>
+    <li>Open this page in <b>Safari</b>.</li>
+    <li>Tap the <b>Share</b> button.</li>
+    <li>Choose <b>Add to Home Screen</b>.</li>
+    <li>Tap <b>Add</b>.</li>
+  </ol>
+  <div class='nav-row'><button class='btn' id='pwa-help-close'>Got it</button></div>
+</dialog>
 
 <footer class='foot'><div class='wrap'>&#127859; Fridge Chef &middot; Cook more, order less &middot; Photos from Wikipedia and other free sources<br>Your photo is sent to Google&rsquo;s AI to find dishes. This app does not store it.</div></footer>
 
@@ -2737,5 +2766,102 @@ const SLEVELS = [
   mark();
 })();
 </script>
+
+<script>
+// ===== Fridge Chef PWA: install prompt, iPhone instructions and app-shell caching =====
+(() => {
+  const desktopNav = document.querySelector('.nav-group') || document.querySelector('.nav-in');
+  const installButton = document.createElement('button');
+  installButton.id = 'install-app';
+  installButton.type = 'button';
+  installButton.hidden = true;
+  let installPrompt = null;
+  const mobileLayout = window.matchMedia('(max-width: 700px)');
+  const placeInstallButton = () => {
+    const mobileBar = document.querySelector('.tabbar');
+    if (mobileLayout.matches && mobileBar) {
+      installButton.className = 'tab';
+      installButton.innerHTML = `<span class='ti'>⬇️</span><span class='tl'>Install</span>`;
+      mobileBar.appendChild(installButton);
+    } else if (desktopNav) {
+      installButton.className = 'btn small secondary';
+      installButton.textContent = 'Install app';
+      desktopNav.appendChild(installButton);
+    }
+  };
+  placeInstallButton();
+  mobileLayout.addEventListener('change', placeInstallButton);
+
+  const help = document.getElementById('pwa-help');
+  const closeHelp = document.getElementById('pwa-help-close');
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+  if (isIOS && !isStandalone) {
+    installButton.hidden = false;
+    installButton.innerHTML = mobileLayout.matches && document.querySelector('.tabbar')
+      ? `<span class='ti'>➕</span><span class='tl'>Add</span>`
+      : 'Add to Home Screen';
+  }
+
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    installPrompt = event;
+    installButton.hidden = false;
+    installButton.innerHTML = mobileLayout.matches && document.querySelector('.tabbar')
+      ? `<span class='ti'>⬇️</span><span class='tl'>Install</span>`
+      : 'Install app';
+  });
+
+  window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    installButton.hidden = true;
+  });
+
+  installButton.addEventListener('click', async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      try {
+        await installPrompt.userChoice;
+      } catch (error) {
+        console.info('Install prompt dismissed or unavailable.');
+      }
+      installPrompt = null;
+      installButton.hidden = true;
+      return;
+    }
+    if (isIOS && help && typeof help.showModal === 'function') {
+      help.showModal();
+      return;
+    }
+    if (help && typeof help.showModal === 'function') {
+      document.getElementById('pwa-help-title').textContent = 'Install Fridge Chef';
+      help.querySelector('p').textContent = 'Use your browser menu and choose “Install app” or “Add to Home Screen”.';
+      help.querySelector('ol').innerHTML = '<li>Open your browser menu.</li><li>Choose <b>Install app</b> or <b>Add to Home Screen</b>.</li><li>Confirm the installation.</li>';
+      help.showModal();
+    }
+  });
+
+  if (closeHelp && help) closeHelp.addEventListener('click', () => help.close());
+
+  const offline = document.getElementById('pwa-offline');
+  const updateConnection = () => {
+    if (offline) offline.hidden = navigator.onLine;
+  };
+  window.addEventListener('online', updateConnection);
+  window.addEventListener('offline', updateConnection);
+  updateConnection();
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
+        .catch(error => console.warn('Fridge Chef offline shell could not be registered:', error));
+    });
+  }
+})();
+</script>
 </body>
+
+
 </html>
