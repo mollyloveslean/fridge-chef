@@ -566,15 +566,26 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 @media(max-width:700px){.smart-entry{align-items:flex-start;flex-direction:column;padding:19px}.smart-entry-actions{width:100%}.smart-entry-actions .btn{flex:1}.smart-recipe{grid-template-columns:94px 1fr;gap:11px}.smart-recipe .photo{height:94px}.smart-recipe-actions .btn{flex:1}.smart-toolbar{align-items:stretch}.smart-search{max-width:none}.smart-add-form{flex-direction:column}.smart-add-form .btn{width:100%}.smart-tabs{display:grid;grid-template-columns:1fr 1fr}.smart-tab{padding:12px 8px}}
 
 
-/* ===== Veggie Chop: detailed produce surfaces, performance-tuned ===== */
-/* Keep the detailed SVG artwork, but avoid expensive per-frame filters and 3D layers. */
-#game .arena .it{isolation:auto;transform-style:flat;filter:none}
-#game .arena .it svg{position:relative;z-index:1;transform:none;filter:none}
-#game .arena .it::before{content:'';position:absolute;inset:8% 12%;z-index:2;pointer-events:none;border-radius:48%;background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.48),transparent 25%),radial-gradient(ellipse at 76% 78%,rgba(0,0,0,.18),transparent 56%);opacity:.55}
-#game .arena .it::after{content:'';position:absolute;inset:9% 13%;z-index:3;pointer-events:none;border-radius:48%;border:1px solid rgba(255,255,255,.14)}
-#game .arena .it.gold::before{background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.72),transparent 30%),radial-gradient(ellipse at 76% 78%,rgba(190,105,0,.2),transparent 55%)}
-#game .arena .it.ice::before{background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.78),transparent 28%),linear-gradient(135deg,transparent 48%,rgba(255,255,255,.12) 50%,transparent 52%)}
-#game .arena .half,#game .arena .half svg{filter:none}
+/* ===== Veggie Chop: richer 3D produce finish ===== */
+#game .arena .it{isolation:isolate;transform-style:preserve-3d;filter:drop-shadow(0 11px 8px rgba(0,0,0,.42))}
+#game .arena .it svg{position:relative;z-index:1;transform:translateZ(5px);filter:drop-shadow(0 2px 2px rgba(0,0,0,.22)) saturate(1.12) contrast(1.06)}
+#game .arena .it::before{content:'';position:absolute;z-index:2;inset:9% 13%;border-radius:48%;pointer-events:none;transform:translateZ(10px);background:radial-gradient(ellipse at 27% 17%,rgba(255,255,255,.62),transparent 23%),radial-gradient(ellipse at 72% 78%,rgba(0,0,0,.25),transparent 54%),repeating-linear-gradient(112deg,transparent 0 9px,rgba(255,255,255,.045) 10px 11px);mix-blend-mode:screen;opacity:.78}
+#game .arena .it::after{content:'';position:absolute;z-index:3;inset:10% 14%;border-radius:48%;pointer-events:none;transform:translateZ(12px);border:1px solid rgba(255,255,255,.2);box-shadow:inset 3px 4px 8px rgba(255,255,255,.18),inset -5px -8px 12px rgba(0,0,0,.2);opacity:.7}
+#game .arena .it.gold::before{opacity:.95;background:radial-gradient(ellipse at 25% 15%,rgba(255,255,255,.85),transparent 30%),radial-gradient(ellipse at 70% 80%,rgba(190,105,0,.25),transparent 55%)}
+#game .arena .it.bad::before{background:radial-gradient(ellipse at 28% 18%,rgba(255,220,210,.55),transparent 25%),radial-gradient(ellipse at 70% 78%,rgba(80,0,0,.3),transparent 55%)}
+#game .arena .it.ice::before{background:radial-gradient(ellipse at 25% 18%,rgba(255,255,255,.85),transparent 27%),repeating-linear-gradient(135deg,transparent 0 12px,rgba(255,255,255,.18) 13px 14px)}
+#game .arena .half{filter:drop-shadow(0 7px 6px rgba(0,0,0,.32))}
+#game .arena .half svg{filter:saturate(1.12) contrast(1.07) drop-shadow(0 1px 1px rgba(0,0,0,.18))}
+@media(prefers-reduced-motion:reduce){#game .arena .it,#game .arena .it *{transform-style:flat}}
+
+/* ===== Veggie Chop: detailed produce surfaces ===== */
+#game .arena .it svg{filter:saturate(1.18) contrast(1.08) drop-shadow(0 7px 5px rgba(0,0,0,.35))}
+#game .arena .it::before{content:'';position:absolute;inset:8% 12%;z-index:2;pointer-events:none;border-radius:48%;background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.58),transparent 24%),radial-gradient(ellipse at 76% 78%,rgba(0,0,0,.24),transparent 55%);mix-blend-mode:screen;opacity:.68}
+#game .arena .it::after{content:'';position:absolute;inset:9% 13%;z-index:3;pointer-events:none;border-radius:48%;box-shadow:inset 2px 3px 7px rgba(255,255,255,.16),inset -4px -7px 10px rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.14)}
+#game .arena .it.gold::before{background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.85),transparent 30%),radial-gradient(ellipse at 76% 78%,rgba(190,105,0,.25),transparent 55%)}
+#game .arena .it.ice::before{background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.9),transparent 28%),repeating-linear-gradient(135deg,transparent 0 11px,rgba(255,255,255,.17) 12px 13px)}
+#game .arena .half{filter:drop-shadow(0 7px 6px rgba(0,0,0,.35))}
+#game .arena .half svg{filter:saturate(1.15) contrast(1.08)}
 /* Hands-free cooking controls */
 .voice-controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:14px 0 2px;padding:12px 14px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
 .voice-controls .btn{flex:1 1 125px;min-height:42px}
@@ -3007,8 +3018,8 @@ const SLEVELS = [
       ctx.globalAlpha = 1;
       while (trail.length && nowMs - trail[0].t > 260) trail.shift();
       ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      // A bright two-tone trail without canvas shadowBlur, which is costly on mobile GPUs.
+      ctx.shadowBlur = fr ? 24 : 18;
+      ctx.shadowColor = fr ? '#ffb400' : '#b8f36b';
       for (let i = 1; i < trail.length; i++) {
         const a = trail[i - 1], b = trail[i], age = (nowMs - b.t) / 260;
         if (b.brk) continue;
@@ -3019,6 +3030,7 @@ const SLEVELS = [
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
+        ctx.shadowBlur = 5;
         ctx.strokeStyle = 'rgba(255,255,255,' + (alpha * .92) + ')';
         ctx.lineWidth = 3.5 * (1 - age) + .5;
         ctx.beginPath();
@@ -3026,6 +3038,7 @@ const SLEVELS = [
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
+      ctx.shadowBlur = 0;
 
       if (real >= ROUND_MS) { finishRound(); return; }
       raf = requestAnimationFrame(frame);
