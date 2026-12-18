@@ -373,7 +373,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .arena.rush::before{content:'';position:absolute;inset:0;box-shadow:inset 0 0 90px rgba(0,0,0,.6);pointer-events:none;z-index:6}
 .arena .fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
 .arena .items{position:absolute;inset:0;z-index:2;pointer-events:none}
-.it{position:absolute;left:0;top:0;width:68px;height:68px;margin:-34px 0 0 -34px;display:flex;align-items:center;justify-content:center;font-size:3.1rem;line-height:1;will-change:transform;filter:drop-shadow(0 5px 6px rgba(0,0,0,.5))}
+.it{position:absolute;left:0;top:0;width:96px;height:96px;margin:-48px 0 0 -48px;display:flex;align-items:center;justify-content:center;font-size:3.1rem;line-height:1;will-change:transform;filter:drop-shadow(0 5px 6px rgba(0,0,0,.5))}
 .it.gold{filter:drop-shadow(0 0 14px #ffd60a) drop-shadow(0 0 4px #fff)}
 .it.bad{filter:drop-shadow(0 0 14px #ff2d2d)}
 .it.ice{filter:drop-shadow(0 0 14px #5ac8fa)}
@@ -382,7 +382,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .it.hurt .em{animation:ahurt .25s}
 @keyframes ahurt{30%{transform:scale(.8) rotate(-8deg)}70%{transform:scale(1.15) rotate(6deg)}}
 .splitwrap{position:absolute;width:0;height:0;pointer-events:none;z-index:3}
-.half{position:absolute;left:-34px;top:-34px;width:68px;height:68px;display:flex;align-items:center;justify-content:center;font-size:3.1rem;line-height:1}
+.half{position:absolute;left:-48px;top:-48px;width:96px;height:96px;display:flex;align-items:center;justify-content:center;font-size:3.1rem;line-height:1}
 .half.l{clip-path:inset(0 50% 0 0);animation:ahalfl .75s ease-in forwards}
 .half.r{clip-path:inset(0 0 0 50%);animation:ahalfr .75s ease-in forwards}
 @keyframes ahalfl{to{transform:translate(-70px,170px) rotate(-80deg);opacity:0}}
@@ -419,6 +419,41 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .rank-line>span{font-size:2.6rem}
 .rank-line p{margin:2px 0 0;font-size:.85rem}
 @media(max-width:700px){.banner{font-size:1.9rem}.banner.rush{font-size:2.3rem}}
+  /* ===== Veggie Chop: arcade polish ===== */
+#game .game-intro{position:relative;overflow:hidden;margin:0 0 16px;padding:24px 26px;border-radius:24px;color:#fff;background:radial-gradient(circle at 85% 10%,rgba(255,193,7,.3),transparent 34%),radial-gradient(circle at 8% 100%,rgba(56,189,98,.25),transparent 42%),linear-gradient(125deg,#10291f,#173b2b 55%,#291c16);box-shadow:0 16px 38px rgba(12,35,23,.25)}
+#game .game-intro:after{content:'🥕';position:absolute;right:26px;bottom:-26px;font-size:7rem;opacity:.18;transform:rotate(-22deg);pointer-events:none}
+#game .game-kicker{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid rgba(255,255,255,.2);border-radius:99px;background:rgba(255,255,255,.08);font-size:.68rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#b9f6ca}
+#game .game-intro h1{margin:12px 0 5px;font:800 clamp(2.2rem,6vw,3.5rem)/.95 var(--font-head);letter-spacing:-.045em;color:#fff}
+#game .game-intro h1 span{color:#b8f36b;text-shadow:0 0 24px rgba(184,243,107,.25)}
+#game .game-intro p{position:relative;z-index:1;max-width:460px;margin:10px 0 0;color:rgba(255,255,255,.72);font-size:.92rem;line-height:1.5}
+#game .game-hud-pro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 12px}
+#game .hud-tile{min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:17px;background:var(--card);box-shadow:var(--shadow)}
+#game .hud-tile span{display:block;margin-bottom:3px;color:var(--muted);font-size:.64rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+#game .hud-tile b{display:block;font:800 clamp(1.45rem,4vw,2rem)/1 var(--font-head);color:var(--ink);font-variant-numeric:tabular-nums}
+#game .hud-tile.score b{color:#ff7a24}
+#game .hud-tile.combo b{color:#65a30d}
+#game .heat-row{display:flex;align-items:center;gap:10px;margin:0 2px 10px;color:var(--muted);font-size:.68rem;font-weight:800;letter-spacing:.1em}
+#game .heat-track{height:7px;flex:1;overflow:hidden;border-radius:99px;background:var(--line)}
+#game .heat-track i{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#65c96c,#facc15,#ff542e);transition:width .25s}
+#game #g-heat-label{min-width:62px;text-align:right;color:#65a30d}
+#game .game-hint{margin:10px 2px 0;color:var(--muted);font-size:.78rem;text-align:center}
+#game .arena.rush{border:1px solid rgba(255,255,255,.12);background:radial-gradient(ellipse at 50% 110%,rgba(255,111,35,.42),transparent 55%),radial-gradient(ellipse at 15% 8%,rgba(72,187,120,.18),transparent 38%),repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 38px,rgba(0,0,0,.14) 38px 40px),linear-gradient(180deg,#142a22,#0b1713);box-shadow:0 18px 45px rgba(5,18,12,.34),inset 0 0 0 1px rgba(255,255,255,.08)}
+#game .arena.rush:before{box-shadow:inset 0 0 110px rgba(0,0,0,.58),inset 0 -50px 90px rgba(255,104,34,.1)}
+#game .arena.heat2{box-shadow:0 0 0 2px rgba(250,204,21,.35),0 0 30px rgba(250,150,21,.18),inset 0 0 80px rgba(255,120,20,.1)}
+#game .arena.heat3{box-shadow:0 0 0 3px rgba(255,83,46,.55),0 0 42px rgba(255,83,46,.3),inset 0 0 100px rgba(255,70,30,.18)}
+#game .it{filter:drop-shadow(0 8px 8px rgba(0,0,0,.58))}
+#game .it svg{filter:drop-shadow(0 0 2px rgba(255,255,255,.12))}
+#game .arena.heat3 .it:not(.bad):not(.gold):not(.ice) svg{filter:drop-shadow(0 0 7px rgba(255,170,65,.32)) drop-shadow(0 7px 6px rgba(0,0,0,.6))}
+#game .g-timebar{height:9px;margin:0 0 12px;background:rgba(120,120,120,.18)}
+#game .g-timebar i{background:linear-gradient(90deg,#b8f36b,#facc15,#ff633d);box-shadow:0 0 12px rgba(255,150,40,.35)}
+#game .game-hud-pro .hud-tile:first-child b.urgent{color:#ef4444;animation:athrob .5s ease-in-out infinite}
+@media(max-width:560px){
+  #game .game-intro{padding:20px 18px}
+  #game .game-intro:after{right:12px;font-size:5.5rem}
+  #game .hud-tile{padding:10px 9px}
+  #game .game-hud-pro{gap:7px}
+  #game .game-hint{font-size:.72rem}
+}
   /* ===== Loading spinner ===== */
 .screen>p.muted:only-child{font-size:0}
 .screen>p.muted:only-child::before{content:'';display:block;width:36px;height:36px;margin:70px auto 0;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:aspin .8s linear infinite}
@@ -437,7 +472,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .result .nav-row .btn{flex:1 1 140px}
   /* ===== Realistic veggies ===== */
 .arena .stain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-.it{width:76px;height:76px;margin:-38px 0 0 -38px;font-size:0}
+.it{width:92px;height:92px;margin:-46px 0 0 -46px;font-size:0}
 .it svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 6px 5px rgba(0,0,0,.5))}
 .it.gold svg{filter:drop-shadow(0 0 14px #ffd60a) drop-shadow(0 0 4px #fff)}
 .it.bad svg{filter:drop-shadow(0 0 14px #ff2d2d)}
@@ -445,7 +480,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .it.boss{width:124px;height:124px;margin:-62px 0 0 -62px}
 .it.boss svg{filter:drop-shadow(0 0 18px #ff9f1c)}
 .it .hp{right:4px;top:4px}
-.half{left:-38px;top:-38px;width:76px;height:76px;font-size:0}
+.half{left:-46px;top:-46px;width:92px;height:92px;font-size:0}
 .half.big{left:-62px;top:-62px;width:124px;height:124px}
 .half.l,.half.r{clip-path:none;animation:ahalf .85s cubic-bezier(.3,.5,.7,1) forwards}
 .half .spin{display:block;width:100%;height:100%;transform:rotate(var(--cut,0rad))}
@@ -530,6 +565,45 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .smart-action-status{font-size:.85rem;color:var(--muted);margin-top:8px;min-height:1.3em}
 @media(max-width:700px){.smart-entry{align-items:flex-start;flex-direction:column;padding:19px}.smart-entry-actions{width:100%}.smart-entry-actions .btn{flex:1}.smart-recipe{grid-template-columns:94px 1fr;gap:11px}.smart-recipe .photo{height:94px}.smart-recipe-actions .btn{flex:1}.smart-toolbar{align-items:stretch}.smart-search{max-width:none}.smart-add-form{flex-direction:column}.smart-add-form .btn{width:100%}.smart-tabs{display:grid;grid-template-columns:1fr 1fr}.smart-tab{padding:12px 8px}}
 
+
+/* Mobile-forward produce rendering: larger fruit, clearer rims and sculpted highlights. */
+#game .arena .it{border-radius:50%;filter:drop-shadow(0 13px 9px rgba(0,0,0,.52))}
+#game .arena .it svg{filter:drop-shadow(0 3px 3px rgba(0,0,0,.28)) saturate(1.18) contrast(1.1)}
+#game .arena .it::before{inset:7% 10%;background:radial-gradient(ellipse at 26% 15%,rgba(255,255,255,.82),transparent 22%),radial-gradient(ellipse at 78% 80%,rgba(0,0,0,.28),transparent 52%),linear-gradient(115deg,rgba(255,255,255,.12),transparent 38%,rgba(0,0,0,.08));opacity:.9}
+#game .arena .it::after{inset:8% 11%;border:1.5px solid rgba(255,255,255,.24);box-shadow:inset 3px 4px 9px rgba(255,255,255,.2),inset -5px -8px 13px rgba(0,0,0,.23);opacity:.92}
+@media(max-width:560px){.it{width:88px;height:88px;margin:-44px 0 0 -44px}.half{left:-44px;top:-44px;width:88px;height:88px}}
+/* ===== Veggie Chop: richer 3D produce finish ===== */
+#game .arena .it{isolation:isolate;transform-style:preserve-3d;filter:drop-shadow(0 11px 8px rgba(0,0,0,.42))}
+#game .arena .it svg{position:relative;z-index:1;transform:translateZ(5px);filter:drop-shadow(0 2px 2px rgba(0,0,0,.22)) saturate(1.12) contrast(1.06)}
+#game .arena .it::before{content:'';position:absolute;z-index:2;inset:9% 13%;border-radius:48%;pointer-events:none;transform:translateZ(10px);background:radial-gradient(ellipse at 27% 17%,rgba(255,255,255,.62),transparent 23%),radial-gradient(ellipse at 72% 78%,rgba(0,0,0,.25),transparent 54%),repeating-linear-gradient(112deg,transparent 0 9px,rgba(255,255,255,.045) 10px 11px);mix-blend-mode:screen;opacity:.78}
+#game .arena .it::after{content:'';position:absolute;z-index:3;inset:10% 14%;border-radius:48%;pointer-events:none;transform:translateZ(12px);border:1px solid rgba(255,255,255,.2);box-shadow:inset 3px 4px 8px rgba(255,255,255,.18),inset -5px -8px 12px rgba(0,0,0,.2);opacity:.7}
+#game .arena .it.gold::before{opacity:.95;background:radial-gradient(ellipse at 25% 15%,rgba(255,255,255,.85),transparent 30%),radial-gradient(ellipse at 70% 80%,rgba(190,105,0,.25),transparent 55%)}
+#game .arena .it.bad::before{background:radial-gradient(ellipse at 28% 18%,rgba(255,220,210,.55),transparent 25%),radial-gradient(ellipse at 70% 78%,rgba(80,0,0,.3),transparent 55%)}
+#game .arena .it.ice::before{background:radial-gradient(ellipse at 25% 18%,rgba(255,255,255,.85),transparent 27%),repeating-linear-gradient(135deg,transparent 0 12px,rgba(255,255,255,.18) 13px 14px)}
+#game .arena .half{filter:drop-shadow(0 7px 6px rgba(0,0,0,.32))}
+#game .arena .half svg{filter:saturate(1.12) contrast(1.07) drop-shadow(0 1px 1px rgba(0,0,0,.18))}
+@media(prefers-reduced-motion:reduce){#game .arena .it,#game .arena .it *{transform-style:flat}}
+
+/* ===== Veggie Chop: detailed produce surfaces ===== */
+#game .arena .it svg{filter:saturate(1.18) contrast(1.08) drop-shadow(0 7px 5px rgba(0,0,0,.35))}
+#game .arena .it::before{content:'';position:absolute;inset:8% 12%;z-index:2;pointer-events:none;border-radius:48%;background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.58),transparent 24%),radial-gradient(ellipse at 76% 78%,rgba(0,0,0,.24),transparent 55%);mix-blend-mode:screen;opacity:.68}
+#game .arena .it::after{content:'';position:absolute;inset:9% 13%;z-index:3;pointer-events:none;border-radius:48%;box-shadow:inset 2px 3px 7px rgba(255,255,255,.16),inset -4px -7px 10px rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.14)}
+#game .arena .it.gold::before{background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.85),transparent 30%),radial-gradient(ellipse at 76% 78%,rgba(190,105,0,.25),transparent 55%)}
+#game .arena .it.ice::before{background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.9),transparent 28%),repeating-linear-gradient(135deg,transparent 0 11px,rgba(255,255,255,.17) 12px 13px)}
+#game .arena .half{filter:drop-shadow(0 7px 6px rgba(0,0,0,.35))}
+#game .arena .half svg{filter:saturate(1.15) contrast(1.08)}
+/* Hands-free cooking controls */
+.voice-controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:14px 0 2px;padding:12px 14px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
+.voice-controls .btn{flex:1 1 125px;min-height:42px}
+.voice-status{width:100%;font-size:.82rem;color:var(--muted);margin:0}
+.voice-controls .btn.voice-active{background:#176b55;color:#fff}
+@media(max-width:560px){.voice-controls{padding:10px}.voice-controls .btn{flex:1 1 100px}}
+
+/* Final mobile-first produce details: stronger bevel and crisp high-contrast edge. */
+#game .arena .it{filter:drop-shadow(0 13px 10px rgba(0,0,0,.56))!important}
+#game .arena .it svg{filter:saturate(1.22) contrast(1.12) drop-shadow(0 3px 3px rgba(0,0,0,.32))!important}
+#game .arena .it::before{inset:6% 9%;background:radial-gradient(ellipse at 25% 14%,rgba(255,255,255,.85),transparent 22%),radial-gradient(ellipse at 78% 82%,rgba(0,0,0,.32),transparent 53%);opacity:.92}
+#game .arena .it::after{inset:7% 10%;border:1.5px solid rgba(255,255,255,.28);box-shadow:inset 3px 4px 10px rgba(255,255,255,.24),inset -5px -8px 13px rgba(0,0,0,.27);opacity:.95}
 </style>
 </head>
 <body>
@@ -640,6 +714,12 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
           <div class='step-num' id='step-num'>1</div>
           <p class='step-text' id='cook-step'></p>
         </div>
+        <div class='voice-controls' id='voice-controls'>
+          <button class='btn secondary' type='button' id='voice-read'>🔊 Read this step</button>
+          <button class='btn secondary' type='button' id='voice-auto' aria-pressed='false'>▶ Auto-read: Off</button>
+          <button class='btn secondary' type='button' id='voice-stop'>■ Stop</button>
+          <p class='voice-status' id='voice-status' aria-live='polite'>Voice cooking uses your browser's built-in speech. No audio is uploaded.</p>
+        </div>
         <div class='nav-row'>
           <button class='btn secondary' id='prev-btn'>Back</button>
           <button class='btn' id='next-btn'>Next</button>
@@ -659,16 +739,17 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <div class='panel'><span class='label'>My cookbook</span><h3 id='smart-cookbook-total' style='font-size:1.8rem'>0 recipes</h3></div>
       <div class='panel'><span class='label'>Shopping list</span><h3 id='smart-shopping-total' style='font-size:1.8rem'>0 items</h3></div>
     </div>
+    <p id='smart-sync-status' class='smart-safety-note' aria-live='polite'>Sign in to sync your recipes and shopping list across devices. Guests keep their data on this device.</p>
     <div class='smart-tabs' role='tablist' aria-label='Smart Kitchen sections'>
       <button class='smart-tab active' type='button' data-smart-tab='cookbook' role='tab' aria-selected='true'>&#128218; My cookbook</button>
       <button class='smart-tab' type='button' data-smart-tab='shopping' role='tab' aria-selected='false'>&#128722; Shopping list</button>
     </div>
     <section id='smart-cookbook-panel'>
-      <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Saved on this device only.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
+      <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Synced across devices when you are signed in. Guests keep a local copy.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
       <div id='cookbook-list'></div>
     </section>
     <section id='smart-shopping-panel' hidden>
-      <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. This list stays on this device.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
+      <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. Synced across devices when you are signed in.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
       <form class='smart-add-form' id='shopping-add-form'><input class='smart-add-input' id='shopping-custom-input' maxlength='90' placeholder='Add an item, e.g. olive oil' aria-label='New shopping item'><button class='btn' type='submit'>Add item</button></form>
       <div id='shopping-list' class='shopping-list'></div>
       <p class='smart-safety-note'>Ingredient amounts are suggestions from the recipe. Check package labels and quantities when shopping, especially for ingredients you need to avoid.</p>
@@ -1534,6 +1615,7 @@ const SLEVELS = [
       const { data } = await sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle();
       S.profile = data;
     }
+    window.dispatchEvent(new CustomEvent('fc:session', { detail: { user: S.user } }));
     applyTheme(S.profile ? S.profile.color : 'orange');
     renderNavChip();
     renderShare();
@@ -2200,7 +2282,11 @@ const SLEVELS = [
     });
     const best = getBest();
     $('games').innerHTML = `
-      <div class='page-head'><div><h2 class='page-title'>Veggie Chop</h2><p class='muted'>Chop veggies for 30 seconds. Avoid the chili!</p></div></div>
+      <section class='game-intro'>
+        <span class='game-kicker'>✦ Arcade mode · 30 seconds</span>
+        <h1>VEGGIE <span>CHOP</span></h1>
+        <p>Slice fast, stack combos and survive the rush. One chili can wreck your run.</p>
+      </section>
       <div class='panel'><span class='label'>Your game points</span>
         <div class='stats'>
           <div class='stat'><b>${total}</b><span>Total points</span></div>
@@ -2256,9 +2342,15 @@ const SLEVELS = [
   });
   $('game').innerHTML = `
     <div class='page-head'><button class='back-link' id='g-back'>&larr; Back to games</button></div>
-    <div class='game-hud'><span>Time<b id='g-time'>30</b></span><span>Combo<b id='g-combo'>x1</b></span><span>Score<b id='g-score'>0</b></span></div>
+    <div class='game-hud game-hud-pro'>
+      <div class='hud-tile'><span>Time left</span><b id='g-time'>30</b></div>
+      <div class='hud-tile combo'><span>Multiplier</span><b id='g-combo'>x1</b></div>
+      <div class='hud-tile score'><span>Score</span><b id='g-score'>0</b></div>
+    </div>
+    <div class='heat-row'><span>INTENSITY</span><div class='heat-track'><i id='g-heat'></i></div><b id='g-heat-label'>CHILL</b></div>
     <div class='g-timebar'><i id='g-bar'></i></div>
     <div class='arena' id='arena'></div>
+    <p class='game-hint'>↗ Swipe across vegetables · Avoid red chilies · Golden stars trigger FRENZY</p>
     <div id='g-result' style='margin-top:16px'></div>`;
   $('g-back').onclick = () => openGames();
 
@@ -2292,18 +2384,107 @@ const SLEVELS = [
 
   // svg = the whole veggie. flesh = the color you see on the cut. seed = optional seeds on the cut. juice = the color of the splashes.
   const ART = {
-    tomato: { flesh: '#ff5a4f', seed: '#ffe9a0', juice: '#e63946', svg: `<path d='M50 22C26 20 10 38 12 58c2 22 20 34 38 34s36-12 38-34C90 38 74 20 50 22z' fill='url(#g-tom)'/><path d='M27 40c6-10 18-13 28-9' stroke='rgba(255,255,255,.65)' stroke-width='5' stroke-linecap='round' fill='none'/><ellipse cx='70' cy='66' rx='4' ry='7' fill='rgba(255,255,255,.18)' transform='rotate(-20 70 66)'/><path d='M50 26l-12-7 10-1-4-9 8 6 4-9 3 10 11-5-6 10 11 3-12 3 3 8-9-5-7 8-1-9-9 2z' fill='url(#g-leaf)'/>` },
-    carrot: { flesh: '#ff9d33', juice: '#ff8a2b', svg: `<g transform='rotate(35 50 52)'><path d='M50 16c11 0 15 9 13 23L55 92c-1 4-9 4-10 0L37 39C35 25 39 16 50 16z' fill='url(#g-car)'/><path d='M42 42h11M41 56h12M44 70h8' stroke='rgba(120,50,0,.5)' stroke-width='2.2' stroke-linecap='round'/><path d='M43 26c-3 9-3 20-1 30' stroke='rgba(255,255,255,.45)' stroke-width='3.5' stroke-linecap='round' fill='none'/><path d='M45 17c-8-6-11-13-7-15 6 2 8 8 7 15zM50 16c-1-9 1-14 6-15 3 5 0 11-6 15zM55 18c6-5 11-6 13-3-2 6-8 6-13 3z' fill='url(#g-leaf)'/></g>` },
-    broccoli: { flesh: '#9fe56f', juice: '#4caf3a', svg: `<path d='M41 62h18l5 32H36z' fill='url(#g-stem)'/><path d='M44 62l-3 30M56 62l3 30' stroke='rgba(70,120,40,.35)' stroke-width='2'/><g fill='url(#g-bro)'><circle cx='29' cy='44' r='19'/><circle cx='50' cy='30' r='21'/><circle cx='71' cy='44' r='19'/><circle cx='39' cy='56' r='17'/><circle cx='61' cy='56' r='17'/></g><g fill='rgba(15,80,25,.3)'><circle cx='24' cy='40' r='3'/><circle cx='36' cy='48' r='2.5'/><circle cx='46' cy='24' r='3'/><circle cx='58' cy='34' r='2.5'/><circle cx='68' cy='44' r='3'/><circle cx='78' cy='50' r='2.5'/><circle cx='50' cy='58' r='3'/></g><g fill='rgba(255,255,255,.28)'><circle cx='40' cy='20' r='3.5'/><circle cx='22' cy='34' r='3'/><circle cx='64' cy='28' r='3'/></g>` },
-    corn: { flesh: '#ffec80', juice: '#f4d03f', svg: `<ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#g-corn)'/><ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#p-kern)'/><path d='M38 20c-4 12-4 28 0 44' stroke='rgba(255,255,255,.4)' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M50 92C27 88 22 62 33 48c-4 18 6 34 17 44zM50 92c23-4 28-30 17-44 4 18-6 34-17 44z' fill='url(#g-leaf)'/>` },
-    eggplant: { flesh: '#efe3b0', seed: '#8a6a3a', juice: '#7b3fa0', svg: `<path d='M62 20c15 13 21 37 9 61-8 14-27 17-35 7C27 76 34 42 52 25z' fill='url(#g-egg)'/><path d='M44 34c-6 11-9 24-7 38' stroke='rgba(255,255,255,.4)' stroke-width='4.5' stroke-linecap='round' fill='none'/><path d='M50 27l9-9 9 5-3 9-11 3z' fill='url(#g-leaf)'/><path d='M62 18c0-6 2-11 7-14' stroke='#3f7d2c' stroke-width='5' stroke-linecap='round' fill='none'/>` },
+    tomato: { flesh: '#ff5a4f', seed: '#ffe9a0', juice: '#e63946', svg: `<path d='M50 22C26 20 10 38 12 58c2 22 20 34 38 34s36-12 38-34C90 38 74 20 50 22z' fill='url(#g-tom)'/><path d='M27 40c6-10 18-13 28-9' stroke='rgba(255,255,255,.65)' stroke-width='5' stroke-linecap='round' fill='none'/><ellipse cx='70' cy='66' rx='4' ry='7' fill='rgba(255,255,255,.18)' transform='rotate(-20 70 66)'/><path d='M18 49c7-9 17-13 29-13M19 60c9 7 18 10 31 10M51 36c12-2 22 3 30 12' fill='none' stroke='rgba(110,15,25,.16)' stroke-width='1.8' stroke-linecap='round'/><g fill='rgba(255,235,220,.28)'><circle cx='29' cy='52' r='1'/><circle cx='36' cy='75' r='.9'/><circle cx='68' cy='48' r='1.1'/><circle cx='77' cy='61' r='.9'/><circle cx='57' cy='82' r='.8'/></g><path d='M50 26l-12-7 10-1-4-9 8 6 4-9 3 10 11-5-6 10 11 3-12 3 3 8-9-5-7 8-1-9-9 2z' fill='url(#g-leaf)'/>` },
+    carrot: { flesh: '#ff9d33', juice: '#ff8a2b', svg: `<g transform='rotate(35 50 52)'><path d='M50 16c11 0 15 9 13 23L55 92c-1 4-9 4-10 0L37 39C35 25 39 16 50 16z' fill='url(#g-car)'/><path d='M42 42h11M41 56h12M44 70h8' stroke='rgba(120,50,0,.5)' stroke-width='2.2' stroke-linecap='round'/><path d='M39 31c4 2 8 2 13 0M41 48c4 2 9 2 13 0M42 63c4 2 8 2 11 0M45 78l6-1' stroke='rgba(255,220,160,.42)' stroke-width='1.4' fill='none' stroke-linecap='round'/><path d='M47 88l3 7 3-8' stroke='rgba(125,55,0,.3)' stroke-width='1.2' fill='none'/><path d='M43 26c-3 9-3 20-1 30' stroke='rgba(255,255,255,.45)' stroke-width='3.5' stroke-linecap='round' fill='none'/><path d='M45 17c-8-6-11-13-7-15 6 2 8 8 7 15zM50 16c-1-9 1-14 6-15 3 5 0 11-6 15zM55 18c6-5 11-6 13-3-2 6-8 6-13 3z' fill='url(#g-leaf)'/></g>` },
+    broccoli: { flesh: '#9fe56f', juice: '#4caf3a', svg: `<path d='M41 62h18l5 32H36z' fill='url(#g-stem)'/><path d='M44 62l-3 30M56 62l3 30' stroke='rgba(70,120,40,.35)' stroke-width='2'/><g fill='url(#g-bro)'><circle cx='29' cy='44' r='19'/><circle cx='50' cy='30' r='21'/><circle cx='71' cy='44' r='19'/><circle cx='39' cy='56' r='17'/><circle cx='61' cy='56' r='17'/></g><g fill='rgba(15,80,25,.3)'><circle cx='24' cy='40' r='3'/><circle cx='36' cy='48' r='2.5'/><circle cx='46' cy='24' r='3'/><circle cx='58' cy='34' r='2.5'/><circle cx='68' cy='44' r='3'/><circle cx='78' cy='50' r='2.5'/><circle cx='50' cy='58' r='3'/><circle cx='31' cy='29' r='2'/><circle cx='43' cy='14' r='2'/><circle cx='58' cy='17' r='2'/><circle cx='76' cy='35' r='2'/><circle cx='31' cy='56' r='2'/><circle cx='67' cy='61' r='2'/></g><g fill='rgba(255,255,255,.18)'><circle cx='32' cy='35' r='1.5'/><circle cx='47' cy='22' r='1.7'/><circle cx='61' cy='26' r='1.5'/><circle cx='73' cy='48' r='1.5'/></g><g fill='rgba(255,255,255,.28)'><circle cx='40' cy='20' r='3.5'/><circle cx='22' cy='34' r='3'/><circle cx='64' cy='28' r='3'/></g>` },
+    corn: { flesh: '#ffec80', juice: '#f4d03f', svg: `<ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#g-corn)'/><ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#p-kern)'/><path d='M36 16c-5 17-5 43 0 60M44 10c-3 22-3 49 0 72M56 10c3 22 3 49 0 72M64 16c5 17 5 43 0 60' stroke='rgba(255,255,255,.22)' stroke-width='1.1' fill='none'/><path d='M38 20c-4 12-4 28 0 44' stroke='rgba(255,255,255,.4)' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M50 92C27 88 22 62 33 48c-4 18 6 34 17 44zM50 92c23-4 28-30 17-44 4 18-6 34-17 44z' fill='url(#g-leaf)'/>` },
+    eggplant: { flesh: '#efe3b0', seed: '#8a6a3a', juice: '#7b3fa0', svg: `<path d='M62 20c15 13 21 37 9 61-8 14-27 17-35 7C27 76 34 42 52 25z' fill='url(#g-egg)'/><path d='M44 34c-6 11-9 24-7 38' stroke='rgba(255,255,255,.4)' stroke-width='4.5' stroke-linecap='round' fill='none'/><path d='M70 42c6 14 5 28-2 40' stroke='rgba(20,5,45,.26)' stroke-width='2' fill='none'/><path d='M52 29c7-5 15-5 21 0' stroke='rgba(225,190,255,.25)' stroke-width='1.6' fill='none'/><path d='M50 27l9-9 9 5-3 9-11 3z' fill='url(#g-leaf)'/><path d='M62 18c0-6 2-11 7-14' stroke='#3f7d2c' stroke-width='5' stroke-linecap='round' fill='none'/>` },
     cucumber: { flesh: '#d9f2a2', seed: '#f3fbd6', juice: '#7ccf4a', svg: `<g transform='rotate(-32 50 50)'><rect x='36' y='5' width='28' height='90' rx='14' fill='url(#g-cuc)'/><g fill='rgba(255,255,255,.32)'><circle cx='44' cy='22' r='1.8'/><circle cx='54' cy='30' r='1.8'/><circle cx='45' cy='42' r='1.8'/><circle cx='55' cy='54' r='1.8'/><circle cx='45' cy='66' r='1.8'/><circle cx='54' cy='78' r='1.8'/></g><path d='M43 14c-3 22-3 52 0 74' stroke='rgba(215,245,150,.55)' stroke-width='3.5' stroke-linecap='round' fill='none'/><rect x='44' y='2' width='12' height='6' rx='3' fill='#4f7f2a'/></g>` },
-    mushroom: { flesh: '#f4e9d9', juice: '#c9a27e', svg: `<path d='M43 54h14l4 34c0 4-22 4-22 0z' fill='url(#g-mstem)'/><path d='M8 58C8 28 28 12 50 12s42 16 42 46c0 5-8 7-42 7S8 63 8 58z' fill='url(#g-mush)'/><path d='M22 36c6-9 17-14 28-14' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><g fill='rgba(255,255,255,.32)'><circle cx='64' cy='30' r='4'/><circle cx='76' cy='44' r='3'/><circle cx='52' cy='40' r='2.5'/></g><path d='M16 60c12 4 56 4 68 0' stroke='rgba(90,55,25,.35)' stroke-width='3' fill='none'/>` },
-    onion: { flesh: '#f8eefd', juice: '#e9d8ff', svg: `<path d='M50 12c6 11 28 19 35 40 6 21-9 40-35 40S9 73 15 52c8-21 29-29 35-40z' fill='url(#g-onion)'/><path d='M50 16c-15 25-16 57 0 76M50 16c15 25 16 57 0 76M33 28c-9 20-7 44 4 60M67 28c9 20 7 44-4 60' stroke='rgba(110,35,110,.4)' stroke-width='2' fill='none'/><path d='M50 12c-3-6-1-10 4-12' stroke='#cdb07a' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M26 38c4-8 10-13 17-16' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M42 92c2 5 5 8 8 8s6-3 8-8' stroke='#e8d6b0' stroke-width='3' fill='none'/>` },
-    chili: { flesh: '#ff8a7a', seed: '#ffe9a0', juice: '#ff3b30', svg: `<path d='M30 22c22-3 46 9 52 42 2 14-4 25-10 29-2-18-9-31-27-37-12-4-19-11-15-34z' fill='url(#g-chili)'/><path d='M36 26c-2-9 0-15 7-18 3 4 2 10-2 17z' fill='url(#g-leaf)'/><path d='M40 34c11 2 22 9 28 24' stroke='rgba(255,255,255,.55)' stroke-width='4.5' stroke-linecap='round' fill='none'/>` },
+    mushroom: { flesh: '#f4e9d9', juice: '#c9a27e', svg: `<path d='M43 54h14l4 34c0 4-22 4-22 0z' fill='url(#g-mstem)'/><path d='M8 58C8 28 28 12 50 12s42 16 42 46c0 5-8 7-42 7S8 63 8 58z' fill='url(#g-mush)'/><path d='M22 36c6-9 17-14 28-14' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M18 56c8 5 18 7 29 7M82 55c-7 5-16 7-28 8' stroke='rgba(80,45,20,.2)' stroke-width='1.6' fill='none'/><path d='M39 69c7 3 15 3 22 0' stroke='rgba(255,255,255,.24)' stroke-width='2' fill='none'/><g fill='rgba(255,255,255,.32)'><circle cx='64' cy='30' r='4'/><circle cx='76' cy='44' r='3'/><circle cx='52' cy='40' r='2.5'/></g><path d='M25 61l7 7M35 62l4 8M45 63l1 8M55 63l-1 8M65 62l-4 8M75 61l-7 7' stroke='rgba(115,75,45,.28)' stroke-width='1.2' fill='none'/><path d='M16 60c12 4 56 4 68 0' stroke='rgba(90,55,25,.35)' stroke-width='3' fill='none'/><path d='M27 62c7 3 14 4 23 4s17-1 23-4' stroke='rgba(255,255,255,.3)' stroke-width='1.5' fill='none'/>` },
+    onion: { flesh: '#f8eefd', juice: '#e9d8ff', svg: `<path d='M50 12c6 11 28 19 35 40 6 21-9 40-35 40S9 73 15 52c8-21 29-29 35-40z' fill='url(#g-onion)'/><path d='M50 16c-15 25-16 57 0 76M50 16c15 25 16 57 0 76M33 28c-9 20-7 44 4 60M67 28c9 20 7 44-4 60' stroke='rgba(110,35,110,.4)' stroke-width='2' fill='none'/><path d='M23 48c8-8 16-13 27-15M77 48c-8-8-16-13-27-15' stroke='rgba(255,255,255,.34)' stroke-width='1.7' fill='none'/><path d='M50 12c-3-6-1-10 4-12' stroke='#cdb07a' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M26 38c4-8 10-13 17-16' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M42 92c2 5 5 8 8 8s6-3 8-8' stroke='#e8d6b0' stroke-width='3' fill='none'/>` },
+    chili: { flesh: '#ff8a7a', seed: '#ffe9a0', juice: '#ff3b30', svg: `<path d='M30 22c22-3 46 9 52 42 2 14-4 25-10 29-2-18-9-31-27-37-12-4-19-11-15-34z' fill='url(#g-chili)'/><path d='M36 26c-2-9 0-15 7-18 3 4 2 10-2 17z' fill='url(#g-leaf)'/><path d='M40 34c11 2 22 9 28 24' stroke='rgba(255,255,255,.55)' stroke-width='4.5' stroke-linecap='round' fill='none'/><path d='M48 48c12 4 20 15 23 29' stroke='rgba(110,0,0,.3)' stroke-width='1.5' fill='none'/><path d='M35 40c2 7 6 11 12 14' stroke='rgba(255,210,190,.3)' stroke-width='1.3' fill='none'/>` },
     gold: { flesh: '#fff2a0', juice: '#ffd60a', svg: `<path d='M50 5l13 28 31 4-23 21 6 31-27-15-27 15 6-31L6 37l31-4z' fill='url(#g-gold)' stroke='#b8860b' stroke-width='3' stroke-linejoin='round'/><path d='M50 16l8 19 20 3-15 14' stroke='rgba(255,255,255,.6)' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/><circle cx='36' cy='34' r='3' fill='#fff' opacity='.8'/>` },
     ice: { flesh: '#e8f9ff', juice: '#7fd8ff', svg: `<rect x='14' y='14' width='72' height='72' rx='15' fill='url(#g-ice)' stroke='rgba(255,255,255,.85)' stroke-width='3'/><path d='M24 26h30M24 26v24' stroke='rgba(255,255,255,.85)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M30 70l16-16 14 10 12-14' stroke='rgba(255,255,255,.55)' stroke-width='2.5' stroke-linecap='round' fill='none'/><circle cx='66' cy='32' r='4' fill='rgba(255,255,255,.7)'/>` },
-    pumpkin: { flesh: '#ffb347', seed: '#fff0c0', juice: '#ff9f1c', svg: `<ellipse cx='50' cy='60' rx='44' ry='34' fill='url(#g-pump)'/><path d='M50 26c-16 7-24 20-24 34s8 27 24 34M50 26c16 7 24 20 24 34s-8 27-24 34' stroke='rgba(150,60,0,.5)' stroke-width='3.5' fill='none'/><path d='M50 26v-15l9-7' stroke='#5a7d2a' stroke-width='9' stroke-linecap='round' fill='none'/><path d='M20 48c4-9 11-15 20-18' stroke='rgba(255,255,255,.45)' stroke-width='5.5' stroke-linecap='round' fill='none'/>` }
+    pumpkin: { flesh: '#ffb347', seed: '#fff0c0', juice: '#ff9f1c', svg: `<ellipse cx='50' cy='60' rx='44' ry='34' fill='url(#g-pump)'/><path d='M50 26c-16 7-24 20-24 34s8 27 24 34M50 26c16 7 24 20 24 34s-8 27-24 34' stroke='rgba(150,60,0,.5)' stroke-width='3.5' fill='none'/><path d='M50 30c-8 11-11 21-11 31s3 20 11 30M50 30c8 11 11 21 11 31s-3 20-11 30' stroke='rgba(255,215,145,.24)' stroke-width='2' fill='none'/><path d='M50 26v-15l9-7' stroke='#5a7d2a' stroke-width='9' stroke-linecap='round' fill='none'/><path d='M20 48c4-9 11-15 20-18' stroke='rgba(255,255,255,.45)' stroke-width='5.5' stroke-linecap='round' fill='none'/>` }
+  };
+
+
+  // Large, recognisable surface details are drawn into every vegetable, not just CSS overlays.
+  // These are kept as vector paths so they stay crisp on high-DPI phone screens.
+  const DETAIL = {
+    tomato: `<g fill="none" stroke-linecap="round">
+      <path d="M16 49C22 34 34 28 48 27M15 59C22 73 35 81 49 83M51 27C66 25 80 37 85 51" stroke="rgba(115,8,22,.38)" stroke-width="2.8"/>
+      <path d="M22 42C28 34 36 31 44 31M58 30C70 33 77 42 80 51" stroke="rgba(255,205,190,.48)" stroke-width="2"/>
+      <path d="M31 38C27 49 27 60 32 69M68 37C75 48 75 59 69 69" stroke="rgba(125,10,25,.2)" stroke-width="2"/>
+      <path d="M24 47C31 40 40 38 46 39" stroke="rgba(255,255,255,.7)" stroke-width="5"/>
+    </g><g fill="rgba(255,232,215,.7)">
+      <circle cx="24" cy="55" r="1.5"/><circle cx="31" cy="73" r="1.3"/><circle cx="39" cy="47" r="1.1"/><circle cx="62" cy="43" r="1.4"/><circle cx="76" cy="58" r="1.6"/><circle cx="57" cy="76" r="1.1"/><circle cx="46" cy="66" r="1.2"/><circle cx="20" cy="64" r="1"/>
+    </g>`,
+    carrot: `<g fill="none" stroke-linecap="round">
+      <path d="M39 32C42 48 45 68 49 87M47 26C49 46 51 69 51 91M56 31C55 49 54 68 52 87" stroke="rgba(255,214,150,.7)" stroke-width="2.2"/>
+      <path d="M36 44l9-2M39 57l10-2M42 70l9-2M45 82l6-1" stroke="rgba(145,55,0,.48)" stroke-width="2.5"/>
+      <path d="M40 39l5-1M43 63l5-1M47 76l4-1" stroke="rgba(255,245,205,.8)" stroke-width="1.5"/>
+    </g><g fill="rgba(255,222,160,.75)"><circle cx="42" cy="48" r="1.2"/><circle cx="47" cy="60" r="1"/><circle cx="49" cy="73" r="1.1"/><circle cx="52" cy="84" r=".9"/></g>`,
+    broccoli: `<g>
+      <g fill="rgba(20,88,29,.42)"><circle cx="19" cy="44" r="4"/><circle cx="28" cy="30" r="3.4"/><circle cx="39" cy="20" r="3.2"/><circle cx="51" cy="16" r="4"/><circle cx="64" cy="23" r="3.5"/><circle cx="77" cy="37" r="4"/><circle cx="82" cy="51" r="3"/><circle cx="35" cy="48" r="3"/><circle cx="48" cy="42" r="3.8"/><circle cx="63" cy="47" r="3.2"/><circle cx="41" cy="59" r="3"/><circle cx="59" cy="61" r="3.2"/></g>
+      <g fill="rgba(220,255,180,.75)"><circle cx="27" cy="36" r="2.2"/><circle cx="40" cy="26" r="2"/><circle cx="51" cy="22" r="2.4"/><circle cx="65" cy="30" r="2.1"/><circle cx="74" cy="44" r="2.2"/><circle cx="38" cy="45" r="1.7"/><circle cx="56" cy="44" r="1.8"/><circle cx="48" cy="57" r="1.8"/></g>
+      <g fill="none" stroke="rgba(25,100,35,.42)" stroke-width="1.3"><path d="M28 42l8-8 7-7M48 43l2-14M63 46l8-8M41 57l8-8 9 4M54 63l4-9"/></g>
+      <path d="M47 65l-5 24M53 65l5 24" stroke="rgba(235,255,210,.7)" stroke-width="2.4" stroke-linecap="round"/>
+    </g>`,
+    corn: `<g stroke-linejoin="round">
+      <g fill="rgba(255,245,170,.85)" stroke="rgba(170,112,0,.4)" stroke-width=".9">
+        <ellipse cx="43" cy="18" rx="4" ry="5"/><ellipse cx="55" cy="17" rx="4" ry="5"/>
+        <ellipse cx="37" cy="29" rx="4" ry="5"/><ellipse cx="49" cy="28" rx="4" ry="5"/><ellipse cx="61" cy="29" rx="4" ry="5"/>
+        <ellipse cx="34" cy="41" rx="4" ry="5"/><ellipse cx="46" cy="40" rx="4" ry="5"/><ellipse cx="58" cy="41" rx="4" ry="5"/><ellipse cx="67" cy="43" rx="3" ry="4"/>
+        <ellipse cx="35" cy="53" rx="4" ry="5"/><ellipse cx="47" cy="52" rx="4" ry="5"/><ellipse cx="59" cy="53" rx="4" ry="5"/><ellipse cx="66" cy="56" rx="3" ry="4"/>
+        <ellipse cx="39" cy="65" rx="4" ry="5"/><ellipse cx="51" cy="64" rx="4" ry="5"/><ellipse cx="62" cy="66" rx="4" ry="5"/>
+        <ellipse cx="43" cy="77" rx="4" ry="5"/><ellipse cx="55" cy="77" rx="4" ry="5"/>
+      </g>
+      <path d="M39 18C34 38 35 65 43 82M60 17C67 38 66 65 58 82" fill="none" stroke="rgba(255,255,255,.42)" stroke-width="2.2"/>
+    </g>`,
+    eggplant: `<g fill="none" stroke-linecap="round">
+      <path d="M44 31C36 46 34 64 43 79" stroke="rgba(225,190,255,.62)" stroke-width="5"/>
+      <path d="M53 26C42 43 42 65 50 83" stroke="rgba(35,8,65,.32)" stroke-width="2.5"/>
+      <path d="M63 28C76 45 77 63 67 79" stroke="rgba(35,8,65,.42)" stroke-width="2"/>
+      <path d="M47 33C53 26 61 24 68 28" stroke="rgba(255,255,255,.72)" stroke-width="4.5"/>
+      <path d="M38 46C43 38 47 34 53 31" stroke="rgba(255,255,255,.35)" stroke-width="2"/>
+    </g><g fill="rgba(230,205,255,.55)"><circle cx="42" cy="55" r="1.2"/><circle cx="62" cy="43" r="1.1"/><circle cx="69" cy="62" r="1.4"/><circle cx="52" cy="74" r="1"/></g>
+    <path d="M51 25l-10-8 5 12-12 1 13 5 4-9 7 10 1-12 10 1-9-8z" fill="#4d8d35" stroke="#285b23" stroke-width="1.4"/>`,
+    cucumber: `<g fill="rgba(205,245,145,.75)" stroke="rgba(25,100,30,.35)" stroke-width=".8">
+      <circle cx="40" cy="16" r="2.4"/><circle cx="54" cy="12" r="2.2"/><circle cx="47" cy="25" r="2.3"/><circle cx="57" cy="34" r="2.1"/><circle cx="42" cy="39" r="2.4"/><circle cx="53" cy="48" r="2.2"/><circle cx="43" cy="58" r="2.2"/><circle cx="56" cy="67" r="2.4"/><circle cx="44" cy="78" r="2.2"/><circle cx="54" cy="87" r="2"/>
+    </g><g fill="none" stroke-linecap="round"><path d="M38 12C34 35 35 65 39 87M47 8C43 34 44 66 48 93M60 12C64 35 63 65 59 87" stroke="rgba(190,235,125,.62)" stroke-width="2.1"/><path d="M41 19C39 38 40 61 43 77" stroke="rgba(255,255,255,.48)" stroke-width="3.2"/></g>`,
+    mushroom: `<g fill="none" stroke-linecap="round">
+      <path d="M15 52C30 60 70 60 85 52" stroke="rgba(100,58,30,.42)" stroke-width="2.2"/>
+      <path d="M20 55l11 8M29 57l9 8M40 59l5 7M60 59l-5 7M71 57l-9 8M80 55l-11 8" stroke="rgba(110,66,35,.44)" stroke-width="1.7"/>
+      <path d="M29 34C35 25 45 21 54 21" stroke="rgba(255,255,255,.72)" stroke-width="5"/>
+    </g><g fill="rgba(112,73,42,.3)"><circle cx="32" cy="45" r="2.2"/><circle cx="44" cy="37" r="1.6"/><circle cx="62" cy="39" r="2.1"/><circle cx="73" cy="47" r="1.8"/><circle cx="55" cy="51" r="1.3"/><circle cx="25" cy="51" r="1.4"/></g>
+    <path d="M44 67c4 2 8 2 12 0M44 75c4 2 8 2 12 0M45 83c3 2 7 2 10 0" stroke="rgba(160,125,90,.4)" stroke-width="1.3" fill="none"/>`,
+    onion: `<g fill="none" stroke-linecap="round">
+      <path d="M50 18C29 35 26 66 48 88M50 18C71 35 74 66 52 88" stroke="rgba(255,245,255,.58)" stroke-width="3.5"/>
+      <path d="M38 27C25 48 30 70 43 84M62 27C75 48 70 70 57 84" stroke="rgba(110,35,120,.52)" stroke-width="2.3"/>
+      <path d="M29 44C38 35 43 32 50 30M71 44C62 35 57 32 50 30" stroke="rgba(255,255,255,.42)" stroke-width="2.2"/>
+      <path d="M21 62C31 73 39 78 50 80M79 62C69 73 61 78 50 80" stroke="rgba(130,60,140,.32)" stroke-width="1.7"/>
+    </g><path d="M50 16c-3-8-1-12 4-15" stroke="#d9c59d" stroke-width="3.8" stroke-linecap="round" fill="none"/>`,
+    chili: `<path d="M39 28C54 28 72 39 80 59" stroke="rgba(255,220,190,.76)" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M41 42C52 44 66 55 71 72" stroke="rgba(110,0,0,.34)" stroke-width="2" fill="none" stroke-linecap="round"/><g fill="rgba(255,220,180,.7)"><circle cx="51" cy="37" r="1.2"/><circle cx="63" cy="47" r="1.3"/><circle cx="72" cy="61" r="1.2"/></g>`,
+    pumpkin: `<g fill="none" stroke-linecap="round"><path d="M22 45C30 33 36 29 43 27M78 45C70 33 64 29 57 27" stroke="rgba(255,225,165,.7)" stroke-width="4"/><path d="M31 39C19 57 25 79 43 91M69 39C81 57 75 79 57 91" stroke="rgba(150,58,0,.5)" stroke-width="3"/><path d="M50 30C41 50 41 74 50 91M50 30C59 50 59 74 50 91" stroke="rgba(255,220,155,.3)" stroke-width="2"/></g>`,
+    gold: `<path d="M50 10l8 25 27 3-20 17 6 26-21-13-21 13 6-26-20-17 27-3z" fill="none" stroke="rgba(255,255,255,.64)" stroke-width="2.2" stroke-linejoin="round"/><circle cx="37" cy="42" r="2.4" fill="rgba(255,255,255,.85)"/>`,
+    ice: `<path d="M25 28l24 24 26-25M50 52v34M28 72l22-20 23 19" fill="none" stroke="rgba(255,255,255,.78)" stroke-width="2.6" stroke-linecap="round"/>`
+  };
+
+
+  // Premium produce illustrations: distinct silhouettes, layered shading and surface texture.
+  const PREMIUM_ART = {
+    tomato: '<ellipse cx="50" cy="88" rx="29" ry="5" fill="rgba(35,8,12,.24)"/><path d="M50 22C40 16 28 20 20 31 9 46 12 69 28 82c7 6 14 8 22 8 8 0 15-2 22-8 16-13 19-36 8-51-8-11-20-15-30-9z" fill="url(#g-tom)" stroke="#9b1825" stroke-width="1.8"/><path d="M50 25C36 37 31 56 36 82M50 25c14 12 19 31 14 57M50 28C44 45 44 66 50 88" fill="none" stroke="rgba(111,9,25,.38)" stroke-width="2.2"/><path d="M22 43c5-9 12-14 21-15M62 29c8 3 13 8 17 16" fill="none" stroke="rgba(255,211,190,.52)" stroke-width="2"/><path d="M50 27l-5-12-8 10-11-4 7 12-13 7 17 1 2 13 11-12 11 12 2-13 17-1-13-7 7-12-11 4-8-10z" fill="url(#g-leaf)" stroke="#28652c" stroke-width="1.6" stroke-linejoin="round"/><path d="M50 29l-1-9M37 31l11 5M63 31l-11 5" stroke="#245c29" stroke-width="1.5" fill="none"/><path d="M25 48c-2 10 1 21 8 28" fill="none" stroke="rgba(255,255,255,.56)" stroke-width="5" stroke-linecap="round"/><g fill="rgba(255,236,220,.72)"><circle cx="29" cy="57" r="1.4"/><circle cx="36" cy="73" r="1.1"/><circle cx="70" cy="48" r="1.2"/><circle cx="76" cy="62" r="1.3"/><circle cx="59" cy="80" r="1"/></g>',
+    carrot: '<g transform="rotate(-25 50 52)"><path d="M40 22C32 18 25 8 29 4c8 0 13 8 14 17M49 20C45 9 49 1 55 1c5 7 1 14-2 20M56 23C62 10 72 8 75 13c-3 8-10 11-18 12" fill="url(#g-leaf)" stroke="#286c31" stroke-width="1.5"/><path d="M50 17C63 17 68 27 65 42L55 91c-1 6-9 6-11 0L32 42C29 27 37 17 50 17z" fill="url(#g-car)" stroke="#9a430d" stroke-width="1.8"/><ellipse cx="49" cy="23" rx="14" ry="5" fill="#ffca75" stroke="#d66a19" stroke-width="1.5"/><path d="M37 37c7 3 17 3 24 0M39 51c6 3 15 3 21 0M42 66c5 2 11 2 16 0M45 79c3 1 7 1 10 0" fill="none" stroke="rgba(138,55,0,.58)" stroke-width="2.4" stroke-linecap="round"/><path d="M39 31c-2 13 1 31 6 46M47 28c0 14 2 32 5 49" fill="none" stroke="rgba(255,226,165,.62)" stroke-width="2.2" stroke-linecap="round"/><g fill="#b95a17"><circle cx="37" cy="44" r="1.2"/><circle cx="59" cy="58" r="1.1"/><circle cx="43" cy="72" r="1.1"/><circle cx="54" cy="82" r=".9"/></g><path d="M45 88l5 6 5-7" stroke="#a84a11" stroke-width="1.5" fill="none"/></g>',
+    broccoli: '<ellipse cx="50" cy="91" rx="24" ry="4" fill="rgba(10,40,12,.25)"/><path d="M39 57h22l7 35H32z" fill="url(#g-stem)" stroke="#477d37" stroke-width="1.7"/><path d="M45 63l-6 25M55 63l6 25M50 65v25" stroke="rgba(245,255,215,.55)" stroke-width="2" fill="none"/><g fill="url(#g-bro)" stroke="#246d2d" stroke-width="1.4"><circle cx="28" cy="47" r="18"/><circle cx="39" cy="31" r="19"/><circle cx="58" cy="27" r="20"/><circle cx="74" cy="44" r="17"/><circle cx="38" cy="54" r="17"/><circle cx="61" cy="54" r="18"/></g><g fill="rgba(18,83,29,.45)"><circle cx="20" cy="43" r="3.2"/><circle cx="30" cy="31" r="3.1"/><circle cx="43" cy="20" r="3.4"/><circle cx="57" cy="16" r="3.2"/><circle cx="70" cy="30" r="3.4"/><circle cx="81" cy="45" r="3"/><circle cx="28" cy="57" r="3"/><circle cx="46" cy="43" r="3.3"/><circle cx="63" cy="43" r="3.2"/><circle cx="74" cy="57" r="2.7"/></g><g fill="rgba(224,255,188,.72)"><circle cx="32" cy="27" r="2.1"/><circle cx="47" cy="19" r="2"/><circle cx="60" cy="22" r="2.4"/><circle cx="72" cy="36" r="2.2"/><circle cx="24" cy="46" r="2"/><circle cx="42" cy="36" r="2.1"/><circle cx="58" cy="37" r="2.2"/><circle cx="68" cy="51" r="2"/></g><g fill="none" stroke="rgba(20,91,34,.52)" stroke-width="1.3" stroke-linecap="round"><path d="M27 44l8-10 7-3M45 38l5-13M61 39l8-9M36 55l8-8 7 1M55 55l8-7 7 2"/></g>',
+    corn: '<path d="M32 28C12 35 14 73 36 91c-4-19 0-39 8-48zM68 28c20 7 18 45-4 63 4-19 0-39-8-48z" fill="#4d922f" stroke="#28652c" stroke-width="1.7"/><path d="M37 20C25 35 27 71 47 91c-3-22 0-44 5-59zM63 20c12 15 10 51-10 71 3-22 0-44-5-59z" fill="#83bd45" stroke="#477d2d" stroke-width="1.5"/><path d="M50 13C63 13 70 27 69 46l-3 35c-1 11-30 11-32 0l-3-35C30 27 37 13 50 13z" fill="url(#g-corn)" stroke="#b47b0b" stroke-width="1.7"/><g fill="#ffe987" stroke="#c28b10" stroke-width="1"><ellipse cx="40" cy="25" rx="4" ry="5"/><ellipse cx="51" cy="23" rx="4.3" ry="5"/><ellipse cx="61" cy="27" rx="4" ry="5"/><ellipse cx="36" cy="37" rx="4" ry="5"/><ellipse cx="47" cy="36" rx="4.3" ry="5"/><ellipse cx="58" cy="38" rx="4.2" ry="5"/><ellipse cx="65" cy="42" rx="3.3" ry="4.5"/><ellipse cx="36" cy="50" rx="4" ry="5"/><ellipse cx="47" cy="49" rx="4.2" ry="5"/><ellipse cx="58" cy="51" rx="4.2" ry="5"/><ellipse cx="65" cy="55" rx="3.4" ry="4.5"/><ellipse cx="38" cy="63" rx="4" ry="5"/><ellipse cx="49" cy="62" rx="4.2" ry="5"/><ellipse cx="60" cy="64" rx="4" ry="5"/><ellipse cx="43" cy="76" rx="4" ry="4.6"/><ellipse cx="54" cy="76" rx="4.2" ry="4.6"/></g><path d="M43 18c-5 18-5 44 1 63M57 18c5 18 5 44-1 63" stroke="rgba(255,255,255,.42)" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+    eggplant: '<path d="M62 18C79 28 88 55 76 77 66 96 42 96 32 79 22 61 32 35 51 22c4-3 8-5 11-4z" fill="url(#g-egg)" stroke="#281244" stroke-width="2"/><path d="M44 36C36 50 33 66 42 81" fill="none" stroke="rgba(239,211,255,.72)" stroke-width="5" stroke-linecap="round"/><path d="M70 37c9 15 7 32-1 45M56 28c11-4 20 1 24 10" fill="none" stroke="rgba(27,6,49,.38)" stroke-width="2.2" stroke-linecap="round"/><path d="M51 25l-16-7 8 15-15 6 18 2 4 15 8-15 17 2-12-11 7-14-15 6z" fill="#61a63b" stroke="#2a662a" stroke-width="1.8" stroke-linejoin="round"/><path d="M52 23c2-8 7-13 15-16" fill="none" stroke="#477d2e" stroke-width="7" stroke-linecap="round"/><path d="M47 33c8-7 17-8 25-3" fill="none" stroke="rgba(255,255,255,.36)" stroke-width="2"/><g fill="rgba(235,210,255,.7)"><circle cx="46" cy="56" r="1.2"/><circle cx="65" cy="50" r="1.3"/><circle cx="59" cy="71" r="1.1"/><circle cx="38" cy="70" r="1"/></g>',
+    cucumber: '<g transform="rotate(-24 50 50)"><path d="M39 7C51 2 65 10 65 24v52c0 15-9 21-18 17-9-3-13-12-13-23V27C34 17 35 11 39 7z" fill="url(#g-cuc)" stroke="#315d27" stroke-width="2"/><path d="M43 13c-5 18-4 52 0 73M54 10c-4 22-3 55 0 77" stroke="rgba(212,246,157,.55)" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M38 20c-2 18-1 42 2 58M61 20c3 18 2 42-2 58" stroke="rgba(20,85,36,.34)" stroke-width="1.6" fill="none"/><g fill="#b6d76a" stroke="#356f30" stroke-width=".7"><circle cx="39" cy="18" r="2.1"/><circle cx="54" cy="24" r="2"/><circle cx="44" cy="33" r="2.2"/><circle cx="59" cy="40" r="2.2"/><circle cx="41" cy="49" r="2.1"/><circle cx="55" cy="57" r="2.3"/><circle cx="42" cy="68" r="2.2"/><circle cx="55" cy="78" r="2"/><circle cx="45" cy="87" r="1.7"/></g><path d="M39 8c6-4 14-2 18 2" stroke="#d5ef91" stroke-width="3" fill="none" stroke-linecap="round"/></g>',
+    mushroom: '<path d="M42 48h16l8 42c0 6-32 6-32 0z" fill="url(#g-mstem)" stroke="#9d7654" stroke-width="1.7"/><path d="M13 54C12 30 29 12 50 12s38 18 37 42c0 8-15 13-37 13S13 62 13 54z" fill="url(#g-mush)" stroke="#8b664b" stroke-width="2"/><path d="M17 55c12 13 54 13 66 0" fill="none" stroke="#8f5f3d" stroke-width="3"/><path d="M24 52l17 13M33 53l12 13M44 54l5 12M56 54l-5 12M67 53L55 65M76 52L59 65" fill="none" stroke="#a87955" stroke-width="1.7"/><path d="M26 37c6-12 17-17 29-17" fill="none" stroke="rgba(255,255,255,.72)" stroke-width="5" stroke-linecap="round"/><g fill="#b38b69" opacity=".72"><ellipse cx="30" cy="43" rx="2.2" ry="1.5"/><ellipse cx="44" cy="31" rx="2" ry="1.5"/><ellipse cx="62" cy="34" rx="2.3" ry="1.7"/><ellipse cx="73" cy="46" rx="2" ry="1.5"/><ellipse cx="51" cy="44" rx="1.6" ry="1.2"/></g><path d="M42 72c5 2 11 2 16 0M43 81c4 2 10 2 14 0" fill="none" stroke="rgba(255,255,255,.48)" stroke-width="1.8"/>',
+    onion: '<path d="M50 13C38 26 16 37 15 59c-1 21 14 34 35 34s36-13 35-34C84 37 62 26 50 13z" fill="url(#g-onion)" stroke="#92609a" stroke-width="1.8"/><path d="M50 17C39 35 37 69 50 91M50 17c11 18 13 52 0 74M34 29c-11 21-10 46 2 58M66 29c11 21 10 46-2 58" fill="none" stroke="rgba(135,65,133,.55)" stroke-width="2.1"/><path d="M24 50c8-10 16-15 26-18M76 50C68 40 60 35 50 32" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2"/><path d="M50 15c-5-8-4-13 2-16M45 19c-8-6-13-8-16-6" fill="none" stroke="#b89a68" stroke-width="4" stroke-linecap="round"/><path d="M40 91c3 6 7 8 10 8s7-2 10-8" fill="none" stroke="#d2bd91" stroke-width="3"/><path d="M21 67c4 13 15 21 29 22M79 67c-4 13-15 21-29 22" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2"/>'
+  };
+  Object.keys(PREMIUM_ART).forEach(key => { ART[key].svg = PREMIUM_ART[key]; DETAIL[key] = ''; });
+
+  // The exposed cut face is a real cross-section, not a flat stripe.
+  const CUT_ART = {
+    tomato: '<ellipse cx="50" cy="52" rx="20" ry="28" fill="#f8b58d" stroke="#a52a32" stroke-width="2.3"/><ellipse cx="50" cy="52" rx="16.5" ry="24" fill="#ec594b" stroke="#ffc9a2" stroke-width="1.6"/><path d="M50 31C43 39 41 47 43 54c-6 5-7 11-4 16M50 31c7 8 9 16 7 23 6 5 7 11 4 16" fill="none" stroke="#ffb18e" stroke-width="2"/><g fill="#fff0ae" stroke="#d68b59" stroke-width=".7"><ellipse cx="43" cy="44" rx="2" ry="3"/><ellipse cx="57" cy="44" rx="2" ry="3"/><ellipse cx="43" cy="61" rx="2" ry="3"/><ellipse cx="57" cy="61" rx="2" ry="3"/><ellipse cx="50" cy="69" rx="2" ry="3"/></g>',
+    carrot: '<ellipse cx="50" cy="52" rx="18" ry="27" fill="#f28a27" stroke="#a94b11" stroke-width="2.5"/><ellipse cx="50" cy="52" rx="13.5" ry="21" fill="#ffb84f" stroke="#ffd98a" stroke-width="2"/><ellipse cx="50" cy="52" rx="7" ry="12" fill="#f28a27" stroke="#d86c19" stroke-width="1.7"/><ellipse cx="50" cy="52" rx="3" ry="6" fill="#ffcf78"/><path d="M50 27v5M50 72v5M33 52h4M63 52h4" stroke="#ffe2a0" stroke-width="1.5"/>',
+    broccoli: '<ellipse cx="50" cy="52" rx="20" ry="27" fill="#d4eaa0" stroke="#447d35" stroke-width="2.5"/><ellipse cx="50" cy="52" rx="13" ry="19" fill="#eef5c8" stroke="#9dbd68" stroke-width="1.6"/><circle cx="50" cy="52" r="7" fill="#b6d887" stroke="#6f9c50" stroke-width="1.4"/><g fill="#80ad55"><circle cx="40" cy="40" r="1.5"/><circle cx="59" cy="43" r="1.4"/><circle cx="42" cy="62" r="1.4"/><circle cx="59" cy="62" r="1.5"/></g>',
+    corn: '<ellipse cx="50" cy="52" rx="19" ry="27" fill="#d99518" stroke="#8e5b09" stroke-width="2"/><ellipse cx="50" cy="52" rx="16" ry="23" fill="#ffe27a" stroke="#fff2a8" stroke-width="1.5"/><g fill="#ffc832" stroke="#c58d12" stroke-width=".8"><circle cx="43" cy="35" r="3.1"/><circle cx="51" cy="34" r="3.1"/><circle cx="59" cy="38" r="3.1"/><circle cx="40" cy="44" r="3.1"/><circle cx="48" cy="43" r="3.1"/><circle cx="57" cy="46" r="3.1"/><circle cx="43" cy="53" r="3.1"/><circle cx="52" cy="54" r="3.1"/><circle cx="60" cy="55" r="3.1"/><circle cx="44" cy="63" r="3.1"/><circle cx="53" cy="64" r="3.1"/></g>',
+    eggplant: '<ellipse cx="50" cy="52" rx="20" ry="28" fill="#44235c" stroke="#28123e" stroke-width="2.5"/><ellipse cx="50" cy="52" rx="16.5" ry="24" fill="#f1e8c9" stroke="#d5c8aa" stroke-width="1.5"/><ellipse cx="50" cy="52" rx="12" ry="18" fill="#fff8e3"/><g fill="#8f7650"><ellipse cx="43" cy="43" rx="1.4" ry="2"/><ellipse cx="55" cy="43" rx="1.4" ry="2"/><ellipse cx="42" cy="54" rx="1.4" ry="2"/><ellipse cx="58" cy="54" rx="1.4" ry="2"/><ellipse cx="49" cy="63" rx="1.4" ry="2"/></g>',
+    cucumber: '<ellipse cx="50" cy="52" rx="21" ry="29" fill="#397d37" stroke="#245528" stroke-width="2.5"/><ellipse cx="50" cy="52" rx="17" ry="25" fill="#c7e88b" stroke="#f0f8c4" stroke-width="2"/><ellipse cx="50" cy="52" rx="12" ry="20" fill="#e8f4bd" stroke="#a8cf72" stroke-width="1.5"/><g fill="#fff9d8" stroke="#b1c96f" stroke-width=".8"><ellipse cx="50" cy="39" rx="2.4" ry="4"/><ellipse cx="43" cy="47" rx="2.4" ry="4" transform="rotate(-45 43 47)"/><ellipse cx="57" cy="47" rx="2.4" ry="4" transform="rotate(45 57 47)"/><ellipse cx="45" cy="58" rx="2.4" ry="4" transform="rotate(-25 45 58)"/><ellipse cx="55" cy="58" rx="2.4" ry="4" transform="rotate(25 55 58)"/><ellipse cx="50" cy="66" rx="2.4" ry="3.5"/></g>',
+    mushroom: '<ellipse cx="50" cy="52" rx="21" ry="28" fill="#c6a17d" stroke="#806047" stroke-width="2.2"/><ellipse cx="50" cy="52" rx="17" ry="24" fill="#f4e6d1" stroke="#fff7e8" stroke-width="1.8"/><path d="M50 29v46M39 33l11 19 11-19M34 43l16 9 16-9M35 64l15-12 15 12" fill="none" stroke="#d1ad8b" stroke-width="1.7"/><ellipse cx="50" cy="52" rx="5" ry="9" fill="#fffaf0" stroke="#dbc3a5" stroke-width="1"/>',
+    onion: '<ellipse cx="50" cy="52" rx="20" ry="28" fill="#a75a9d" stroke="#754075" stroke-width="2.3"/><ellipse cx="50" cy="52" rx="16" ry="23" fill="#fff1ee" stroke="#cc91c1" stroke-width="2"/><ellipse cx="50" cy="52" rx="11" ry="17" fill="none" stroke="#d9a7d0" stroke-width="2"/><ellipse cx="50" cy="52" rx="6" ry="10" fill="none" stroke="#c47eb8" stroke-width="1.8"/><path d="M50 27v5M50 72v5" stroke="#e4bddb" stroke-width="1.5"/>'
   };
 
   // The shared colors and patterns are added to the page once
@@ -2317,12 +2498,16 @@ const SLEVELS = [
     s.innerHTML = `<defs>${DEFS}</defs>`;
     document.body.appendChild(s);
   }
-  const whole = key => `<svg viewBox='0 0 100 100'>${ART[key].svg}</svg>`;
-  // One half of a cut veggie: the same drawing, cut in the middle, with the flesh showing on the cut
+
+  const PREMIUM_KEYS = new Set(Object.keys(PREMIUM_ART));
+  const whole = key => '<svg viewBox="0 0 100 100" role="img" aria-label="' + key + '">' + ART[key].svg + (DETAIL[key] || '') + '</svg>';
+  let cutSvgId = 0;
   function half(key, side) {
-    const v = ART[key], x = side === 'l' ? 44 : 50, cx = x + 3;
-    const seeds = v.seed ? [26, 42, 58, 74].map(y => `<circle cx='${cx}' cy='${y}' r='1.7' fill='${v.seed}'/>`).join('') : '';
-    return `<svg viewBox='0 0 100 100'><clipPath id='cp-${side}'><rect x='${side === 'l' ? 0 : 50}' y='0' width='50' height='100'/></clipPath><g clip-path='url(#cp-${side})'>${v.svg}</g><rect x='${x}' y='12' width='6' height='76' rx='3' fill='${v.flesh}'/><rect x='${side === 'l' ? x + 3.5 : x}' y='12' width='2.5' height='76' rx='1.2' fill='rgba(255,255,255,.5)'/>${seeds}</svg>`;
+    const v = ART[key], uid = ++cutSvgId;
+    const left = side === 'l';
+    const clip = 'cut-clip-' + uid;
+    const fallback = '<path d="M50 12v76" stroke="' + (v.flesh || '#fff') + '" stroke-width="7"/>';
+    return '<svg viewBox="0 0 100 100"><defs><clipPath id="' + clip + '"><rect x="' + (left ? 0 : 50) + '" y="0" width="50" height="100"/></clipPath></defs><g clip-path="url(#' + clip + ')">' + v.svg + (DETAIL[key] || '') + (CUT_ART[key] || fallback) + '</g></svg>';
   }
   const juice = key => (ART[key] && ART[key].juice) || '#ffffff';
 
@@ -2459,7 +2644,8 @@ const SLEVELS = [
     };
   }
   function makePlan(seed) {
-    const rnd = mulberry32(seed), plan = [], waves = [9, 17, 24.5];
+    // The seeded plan keeps both duel players on exactly the same sequence.
+    const rnd = mulberry32(seed), plan = [], waves = [7, 14, 21, 26];
     const pickGood = () => GOOD[Math.floor(rnd() * GOOD.length)];
     // Every item is thrown up from below and lands somewhere else. Positions are fractions of the board.
     const add = (t0, type, key) => {
@@ -2470,18 +2656,26 @@ const SLEVELS = [
     };
     let t = 0.4, w = 0;
     while (t < 31) {
+      const ramp = Math.min(1, t / 30);
       if (w < waves.length && t >= waves[w]) {
-        const n = 4 + Math.floor(rnd() * 3);
-        for (let k = 0; k < n; k++) { const bad = rnd() < 0.15; add(t + k * 0.13, bad ? 'bad' : 'good', bad ? SPECIAL.bad : pickGood()); }
-        t += 1.4;
+        const n = 5 + Math.floor(rnd() * 3);
+        for (let k = 0; k < n; k++) {
+          const bad = rnd() < 0.16 + ramp * 0.05;
+          add(t + k * 0.11, bad ? 'bad' : 'good', bad ? SPECIAL.bad : pickGood());
+        }
+        t += 1.15;
         w++;
         continue;
       }
       const r = rnd();
+      const danger = 0.13 + ramp * 0.06;
       let type = 'good';
-      if (r < 0.15) type = 'bad'; else if (r < 0.21) type = 'gold'; else if (r < 0.26) type = 'ice'; else if (r < 0.31 && t > 6) type = 'boss';
+      if (r < danger) type = 'bad';
+      else if (r < danger + 0.06) type = 'gold';
+      else if (r < danger + 0.11) type = 'ice';
+      else if (r < danger + 0.16 && t > 6) type = 'boss';
       add(t, type, type === 'good' ? pickGood() : SPECIAL[type]);
-      t += Math.max(0.34, 0.78 - t * 0.014);
+      t += Math.max(0.3, 0.78 - t * 0.014 - ramp * 0.08);
     }
     plan.waves = waves;
     return plan;
@@ -2508,6 +2702,7 @@ const SLEVELS = [
     const items = [], parts = [], rings = [], cuts = [], trail = [];
     let idx = 0, gt = 0, last = 0, start = 0, over = false, raf = 0, down = false, lx = 0, ly = 0, lastMoveT = 0, lastWhoosh = 0, frameNo = 0;
     let score = 0, shown = 0, combo = 0, bestCombo = 0, sliced = 0, goodSeen = 0, bombs = 0;
+    let lastScoreUi = -1, lastMultiplierUi = -1, lastComboUi = -1, lastSecondsUi = -1, lastMeterUi = 0, lastHeatState = -1;
     let frenzyUntil = 0, slowUntil = 0, wave = 0, lastTick = 99, curNow = 0, powerText = '', wasFrenzy = false;
 
     const mult = () => Math.min(4, 1 + Math.floor(combo / 5)) * (curNow < frenzyUntil ? 2 : 1);
@@ -2596,7 +2791,7 @@ const SLEVELS = [
       }
       layer.appendChild(el);
       if (p.type !== 'bad') goodSeen++;
-      items.push({ p, el, px: -999, py: -999, r: p.type === 'boss' ? 60 : 40, dead: false, hp: p.hp, hitAt: 0 });
+      items.push({ p, el, px: -999, py: -999, r: p.type === 'boss' ? 60 : 48, dead: false, hp: p.hp, hitAt: 0 });
     };
 
     // What happens when a swipe or tap cuts an item
@@ -2815,16 +3010,48 @@ const SLEVELS = [
       const text = (fr ? `<span class='pw fr'>FRENZY ${Math.ceil((frenzyUntil - now) / 1000)}s</span>` : '') + (sl ? `<span class='pw sl'>SLOW-MO ${Math.ceil((slowUntil - now) / 1000)}s</span>` : '');
       if (text !== powerText) { powerText = text; powers.innerHTML = text; }
 
-      // numbers on screen
+      // Update the HUD only when its visible values change.
       shown += (score - shown) * Math.min(1, dt * 12);
-      $('g-score').textContent = Math.round(shown);
-      $('g-combo').textContent = 'x' + mult();
-      cmult.textContent = 'x' + mult();
-      cbar.style.width = (combo >= 15 ? 100 : (combo % 5) * 20) + '%';
+      const scoreUi = Math.round(shown);
+      if (scoreUi !== lastScoreUi) {
+        $('g-score').textContent = scoreUi;
+        lastScoreUi = scoreUi;
+      }
+      const multiplier = mult();
+      if (multiplier !== lastMultiplierUi) {
+        $('g-combo').textContent = 'x' + multiplier;
+        cmult.textContent = 'x' + multiplier;
+        lastMultiplierUi = multiplier;
+      }
+      const comboUi = combo >= 15 ? 100 : (combo % 5) * 20;
+      if (comboUi !== lastComboUi) {
+        cbar.style.width = comboUi + '%';
+        lastComboUi = comboUi;
+      }
       const left = Math.max(0, ROUND_MS - real), secs = Math.ceil(left / 1000);
-      $('g-time').textContent = secs;
-      $('g-time').classList.toggle('urgent', secs <= 5);
-      $('g-bar').style.width = (left / ROUND_MS * 100) + '%';
+      if (secs !== lastSecondsUi) {
+        $('g-time').textContent = secs;
+        $('g-time').classList.toggle('urgent', secs <= 5);
+        lastSecondsUi = secs;
+      }
+      const intensity = Math.min(100, real / ROUND_MS * 100);
+      const heatState = intensity < 34 ? 0 : intensity < 68 ? 1 : 2;
+      const heat = $('g-heat'), heatLabel = $('g-heat-label');
+      if (heatState !== lastHeatState) {
+        if (heatLabel) {
+          heatLabel.textContent = heatState === 0 ? 'CHILL' : heatState === 1 ? 'HEATING' : 'INFERNO';
+          heatLabel.style.color = heatState === 0 ? '#65a30d' : heatState === 1 ? '#d97706' : '#ef4444';
+        }
+        arena.classList.toggle('heat2', heatState === 1);
+        arena.classList.toggle('heat3', heatState === 2);
+        lastHeatState = heatState;
+      }
+      // Progress bars need fewer layout writes; 10 updates per second still look smooth.
+      if (now - lastMeterUi >= 100 || real >= ROUND_MS) {
+        if (heat) heat.style.width = intensity + '%';
+        $('g-bar').style.width = (left / ROUND_MS * 100) + '%';
+        lastMeterUi = now;
+      }
       if (secs <= 3 && secs > 0 && secs !== lastTick) { lastTick = secs; sfx.tick(); }
       musicBpm = fr ? 150 : (secs <= 10 ? 144 : 132); // the music speeds up
       musicLead = fr || mult() >= 3;
@@ -2896,13 +3123,21 @@ const SLEVELS = [
       ctx.globalAlpha = 1;
       while (trail.length && nowMs - trail[0].t > 260) trail.shift();
       ctx.lineCap = 'round';
-      ctx.shadowBlur = 14;
-      ctx.shadowColor = fr ? '#ffb400' : '#ffffff';
+      ctx.shadowBlur = fr ? 24 : 18;
+      ctx.shadowColor = fr ? '#ffb400' : '#b8f36b';
       for (let i = 1; i < trail.length; i++) {
         const a = trail[i - 1], b = trail[i], age = (nowMs - b.t) / 260;
         if (b.brk) continue;
-        ctx.strokeStyle = (fr ? 'rgba(255,190,40,' : 'rgba(255,255,255,') + (1 - age) + ')';
-        ctx.lineWidth = 7 * (1 - age) + 1;
+        const alpha = 1 - age;
+        ctx.strokeStyle = (fr ? 'rgba(255,190,40,' : 'rgba(190,255,150,') + alpha + ')';
+        ctx.lineWidth = 11 * (1 - age) + 1.5;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.shadowBlur = 5;
+        ctx.strokeStyle = 'rgba(255,255,255,' + (alpha * .92) + ')';
+        ctx.lineWidth = 3.5 * (1 - age) + .5;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
@@ -3088,6 +3323,7 @@ const SLEVELS = [
   'use strict';
   const COOKBOOK_KEY = 'fridgechef_cookbook_v1';
   const SHOPPING_KEY = 'fridgechef_shopping_list_v1';
+  const DELETED_KEY = 'fridgechef_smart_kitchen_deleted_v1';
   const byId = id => document.getElementById(id);
   let activePanel = 'cookbook';
 
@@ -3097,14 +3333,295 @@ const SLEVELS = [
       return Array.isArray(value) ? value : [];
     } catch (error) { return []; }
   };
+  let cloudUserId = null;
+  let cloudReady = false;
+  let cloudSessionVersion = 0;
+  let syncTimer = null;
+  let saveQueue = Promise.resolve();
+  let applyingCloudData = false;
+
   const writeArray = (key, value) => {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
-    catch (error) { setStatus('Storage is full or unavailable. Remove some saved items and try again.'); return false; }
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      if (!applyingCloudData) scheduleCloudSync();
+      return true;
+    } catch (error) {
+      setStatus('Storage is full or unavailable. Remove some saved items and try again.');
+      return false;
+    }
   };
   const cookbook = () => readArray(COOKBOOK_KEY);
   const shopping = () => readArray(SHOPPING_KEY);
+  const deletedItems = () => readArray(DELETED_KEY);
   const normalize = value => String(value || '').trim().toLocaleLowerCase();
+
   const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+  function syncMessage(message) {
+    const el = byId('smart-sync-status');
+    if (el) el.textContent = message;
+  }
+
+  function tombstoneKey(type, key) { return type + '|' + key; }
+
+  function mergeTombstones(...lists) {
+    const merged = new Map();
+    lists.flat().forEach(entry => {
+      if (!entry || !['cookbook', 'shopping'].includes(entry.type) || !entry.key || !entry.deleted_at) return;
+      const id = tombstoneKey(entry.type, entry.key);
+      const previous = merged.get(id);
+      if (!previous || Date.parse(entry.deleted_at) >= Date.parse(previous.deleted_at)) merged.set(id, entry);
+    });
+    return [...merged.values()];
+  }
+
+  function writeTombstones(value) {
+    try {
+      localStorage.setItem(DELETED_KEY, JSON.stringify(mergeTombstones(value)));
+      if (!applyingCloudData) scheduleCloudSync();
+      return true;
+    } catch (error) {
+      setStatus('Could not save the deletion marker on this device. Please try again.');
+      return false;
+    }
+  }
+
+  function recordDeletion(type, key, deletedAt = new Date().toISOString()) {
+    if (!key) return false;
+    return writeTombstones(mergeTombstones(deletedItems(), [{ type, key, deleted_at: deletedAt }]));
+  }
+
+  function clearTombstone(type, key) {
+    writeTombstones(deletedItems().filter(entry => tombstoneKey(entry.type, entry.key) !== tombstoneKey(type, key)));
+  }
+
+  function applyTombstones(items, type, tombstones, getStamp) {
+    const deleted = new Map((tombstones || []).filter(entry => entry.type === type)
+      .map(entry => [entry.key, Date.parse(entry.deleted_at) || 0]));
+    return (items || []).filter(item => {
+      const key = type === 'cookbook' ? normalize(item && item.name) : shoppingItemKey(item || {});
+      const deletedAt = deleted.get(key);
+      return deletedAt === undefined || (Date.parse(getStamp(item) || 0) || 0) > deletedAt;
+    });
+  }
+
+  function mergeCookbook(localItems, cloudItems, tombstones = []) {
+    const merged = new Map();
+    [...(cloudItems || []), ...(localItems || [])].forEach(item => {
+      if (!item || !item.name) return;
+      const key = normalize(item.name);
+      const previous = merged.get(key);
+      const stamp = Date.parse(item.saved_at || 0) || 0;
+      const previousStamp = previous ? (Date.parse(previous.saved_at || 0) || 0) : -1;
+      if (!previous || stamp >= previousStamp) merged.set(key, item);
+    });
+    return applyTombstones([...merged.values()], 'cookbook', tombstones, item => item.saved_at)
+      .sort((a, b) => (Date.parse(b.saved_at || 0) || 0) - (Date.parse(a.saved_at || 0) || 0)).slice(0, 100);
+  }
+
+  function shoppingItemKey(item) {
+    return [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|');
+  }
+
+  function mergeShopping(localItems, cloudItems, tombstones = []) {
+    const merged = new Map();
+    [...(cloudItems || []), ...(localItems || [])].forEach(item => {
+      if (!item || !item.name) return;
+      const key = shoppingItemKey(item);
+      const previous = merged.get(key);
+      const stamp = Date.parse(item.updated_at || item.added_at || 0) || 0;
+      const previousStamp = previous ? (Date.parse(previous.updated_at || previous.added_at || 0) || 0) : -1;
+      if (!previous || stamp >= previousStamp) merged.set(key, item);
+    });
+    return applyTombstones([...merged.values()], 'shopping', tombstones, item => item.updated_at || item.added_at);
+  }
+
+  async function saveCloudData() {
+    const client = window.FC && window.FC.sb;
+    const userId = cloudUserId;
+    if (!client || !userId || !cloudReady) return false;
+
+    // Optimistic concurrency: only update the cloud snapshot we actually read.
+    // If another device wins the race, reload and merge instead of overwriting it.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const { data: remote, error: readError } = await client.from('smart_kitchen_data')
+        .select('cookbook, shopping_list, deleted_items, updated_at')
+        .eq('user_id', userId).maybeSingle();
+      if (userId !== cloudUserId) return false;
+      if (readError) {
+        syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
+        return false;
+      }
+
+      const tombstones = mergeTombstones(deletedItems(), remote && remote.deleted_items);
+      const mergedCookbook = mergeCookbook(cookbook(), remote && remote.cookbook, tombstones);
+      const mergedShopping = mergeShopping(shopping(), remote && remote.shopping_list, tombstones);
+      applyingCloudData = true;
+      const localCookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
+      const localShoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+      const localDeletionsSaved = writeTombstones(tombstones);
+      applyingCloudData = false;
+      if (!localCookbookSaved || !localShoppingSaved || !localDeletionsSaved) return false;
+
+      const nextStamp = Math.max(Date.now(), (Date.parse(remote && remote.updated_at) || 0) + 1);
+      const payload = {
+        user_id: userId,
+        cookbook: mergedCookbook,
+        shopping_list: mergedShopping,
+        deleted_items: tombstones,
+        updated_at: new Date(nextStamp).toISOString()
+      };
+
+      let writeResult;
+      if (remote) {
+        writeResult = await client.from('smart_kitchen_data').update(payload)
+          .eq('user_id', userId).eq('updated_at', remote.updated_at)
+          .select('user_id').maybeSingle();
+      } else {
+        writeResult = await client.from('smart_kitchen_data').insert(payload)
+          .select('user_id').maybeSingle();
+      }
+      if (userId !== cloudUserId) return false;
+      if (writeResult.error) {
+        // A concurrent first insert is expected; retry by reading the winning row.
+        if (!remote && writeResult.error.code === '23505') continue;
+        syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
+        return false;
+      }
+      if (!writeResult.data) continue; // updated_at changed on another device; retry
+      updateCounts();
+      renderCookbook();
+      renderShopping();
+      syncMessage('Synced to your account.');
+      return true;
+    }
+
+    syncMessage('Another device is updating your kitchen. Sync will retry on the next change.');
+    return false;
+  }
+
+  function scheduleCloudSync() {
+    if (!cloudReady || !cloudUserId) return;
+    clearTimeout(syncTimer);
+    syncMessage('Saving changes to your account…');
+    syncTimer = setTimeout(() => {
+      saveQueue = saveQueue.then(saveCloudData).catch(() => {
+        syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
+      });
+    }, 500);
+  }
+
+  async function handleCloudSession(user) {
+    const version = ++cloudSessionVersion;
+    clearTimeout(syncTimer);
+    cloudReady = false;
+    cloudUserId = user && user.id ? user.id : null;
+    if (!cloudUserId) {
+      syncMessage('Sign in to sync your recipes and shopping list across devices. Guests keep a local copy.');
+      return;
+    }
+    const client = window.FC && window.FC.sb;
+    if (!client) {
+      cloudUserId = null;
+      syncMessage('Cloud sync is unavailable. Your data remains on this device.');
+      return;
+    }
+
+    syncMessage('Syncing your Smart Kitchen…');
+    const userId = cloudUserId;
+    const { data, error } = await client
+      .from('smart_kitchen_data')
+      .select('cookbook, shopping_list, deleted_items')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (version !== cloudSessionVersion) return;
+    if (error) {
+      cloudUserId = null;
+      syncMessage('Could not sync right now. Your data remains on this device.');
+      return;
+    }
+
+    const mergedDeletions = mergeTombstones(deletedItems(), data && data.deleted_items);
+    const mergedCookbook = mergeCookbook(cookbook(), data && data.cookbook, mergedDeletions);
+    const mergedShopping = mergeShopping(shopping(), data && data.shopping_list, mergedDeletions);
+    applyingCloudData = true;
+    const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
+    const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    const deletionsSaved = writeTombstones(mergedDeletions);
+    applyingCloudData = false;
+    if (!cookbookSaved || !shoppingSaved || !deletionsSaved) {
+      cloudUserId = null;
+      syncMessage('Device storage is unavailable. Cloud sync was not started.');
+      return;
+    }
+
+    cloudReady = true;
+    const saved = await saveCloudData();
+    if (version !== cloudSessionVersion) return;
+    if (!saved) {
+      cloudReady = false;
+      cloudUserId = null;
+      syncMessage('Could not finish syncing. Your data remains on this device.');
+      return;
+    }
+    syncMessage('Synced to your account. Changes will be available on your other devices.');
+    updateCounts();
+    renderCookbook();
+    renderShopping();
+  }
+
+  async function refreshCloudData() {
+    if (!cloudReady || !cloudUserId) return;
+    clearTimeout(syncTimer);
+    await saveQueue;
+    const client = window.FC && window.FC.sb;
+    const userId = cloudUserId;
+    if (!client || !userId) return;
+
+    // Read the remote snapshot first so a stale device cannot overwrite newer cloud data.
+    const { data, error } = await client.from('smart_kitchen_data')
+      .select('cookbook, shopping_list, deleted_items').eq('user_id', userId).maybeSingle();
+    if (error || userId !== cloudUserId || !data) {
+      if (error) syncMessage('Could not refresh from cloud. Your device copy is unchanged.');
+      return;
+    }
+
+    const mergedDeletions = mergeTombstones(deletedItems(), Array.isArray(data.deleted_items) ? data.deleted_items : []);
+    const mergedCookbook = mergeCookbook(cookbook(), Array.isArray(data.cookbook) ? data.cookbook : [], mergedDeletions);
+    const mergedShopping = mergeShopping(shopping(), Array.isArray(data.shopping_list) ? data.shopping_list : [], mergedDeletions);
+
+    applyingCloudData = true;
+    const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
+    const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    const deletionsSaved = writeTombstones(mergedDeletions);
+    applyingCloudData = false;
+    if (!cookbookSaved || !shoppingSaved || !deletionsSaved || userId !== cloudUserId) return;
+
+    const saved = await saveCloudData();
+    if (userId !== cloudUserId) return;
+    if (!saved) {
+      syncMessage('Cloud refresh could not be saved. Your device copy is unchanged.');
+      return;
+    }
+
+    updateCounts();
+    renderCookbook();
+    renderShopping();
+    syncMessage('Up to date with your account.');
+  }
+
+  window.addEventListener('fc:session', event => {
+    handleCloudSession(event.detail && event.detail.user);
+  });
+  window.addEventListener('focus', refreshCloudData);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshCloudData();
+  });
+  if (window.FC && window.FC.S && window.FC.S.user) {
+    handleCloudSession(window.FC.S.user);
+  }
+
 
   function setStatus(message) {
     const el = byId('smart-finish-status');
@@ -3137,6 +3654,7 @@ const SLEVELS = [
     const list = cookbook().filter(item => recipeKey(item) !== recipeKey(copy));
     list.unshift(copy);
     if (!writeArray(COOKBOOK_KEY, list.slice(0, 100))) return;
+    clearTombstone('cookbook', recipeKey(copy));
     setStatus('Saved! You can find this dish in My cookbook.');
     updateCounts();
     renderCookbook();
@@ -3149,6 +3667,7 @@ const SLEVELS = [
     }
     const list = shopping();
     const existing = new Set(list.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
+    const keysToRestore = [];
     let added = 0;
     dish.ingredients.forEach(raw => {
       const source = typeof raw === 'string' ? { name: raw, amount: '', unit: '' } : (raw || {});
@@ -3158,17 +3677,19 @@ const SLEVELS = [
       const unit = String(source.unit || '').trim();
       const key = [normalize(name), amount, normalize(unit)].join('|');
       if (existing.has(key)) return;
+      keysToRestore.push(key);
       existing.add(key);
       list.push({
         id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
         name, amount, unit, source: String(dish.name || 'Recipe'), checked: false,
-        added_at: new Date().toISOString()
+        added_at: new Date().toISOString(), updated_at: new Date().toISOString()
       });
       added++;
     });
     if (!added) setStatus('Those ingredients are already on your shopping list.');
     else setStatus(added + (added === 1 ? ' ingredient added' : ' ingredients added') + ' to your shopping list.');
     if (writeArray(SHOPPING_KEY, list)) {
+      keysToRestore.forEach(key => clearTombstone('shopping', key));
       updateCounts();
       renderShopping();
     }
@@ -3218,7 +3739,9 @@ const SLEVELS = [
       add.addEventListener('click', () => addIngredients(dish));
       const remove = document.createElement('button'); remove.className = 'btn secondary'; remove.type = 'button'; remove.textContent = 'Remove';
       remove.addEventListener('click', () => {
-        const next = cookbook().filter(item => recipeKey(item) !== recipeKey(dish));
+        const key = recipeKey(dish);
+        if (!recordDeletion('cookbook', key)) return;
+        const next = cookbook().filter(item => recipeKey(item) !== key);
         if (writeArray(COOKBOOK_KEY, next)) { renderCookbook(); updateCounts(); }
       });
       actions.append(cook, add, remove);
@@ -3243,7 +3766,7 @@ const SLEVELS = [
       const check = document.createElement('input'); check.type = 'checkbox'; check.checked = !!item.checked;
       check.setAttribute('aria-label', 'Mark ' + item.name + ' as purchased');
       check.addEventListener('change', () => {
-        const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked: check.checked } : entry);
+        const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked: check.checked, updated_at: new Date().toISOString() } : entry);
         if (writeArray(SHOPPING_KEY, updated)) { renderShopping(); updateCounts(); }
       });
       const name = document.createElement('span'); name.className = 'shopping-name';
@@ -3253,6 +3776,7 @@ const SLEVELS = [
       const amount = document.createElement('span'); amount.className = 'shopping-amount'; amount.textContent = [item.amount, item.unit].filter(Boolean).join(' ');
       const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
       remove.addEventListener('click', () => {
+        if (!recordDeletion('shopping', shoppingItemKey(item))) return;
         if (writeArray(SHOPPING_KEY, shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); }
       });
       row.append(check, name, amount, remove);
@@ -3290,10 +3814,16 @@ const SLEVELS = [
     if (list.some(item => normalize(item.name) === normalize(name) && !item.amount)) {
       input.value = ''; setStatus('That item is already on your list.'); return;
     }
-    list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString() });
-    if (writeArray(SHOPPING_KEY, list)) { input.value = ''; renderShopping(); updateCounts(); }
+    list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+    if (writeArray(SHOPPING_KEY, list)) {
+      clearTombstone('shopping', [normalize(name), '', ''].join('|'));
+      input.value = ''; renderShopping(); updateCounts();
+    }
   });
   byId('clear-shopping-done')?.addEventListener('click', () => {
+    const checked = shopping().filter(item => item.checked);
+    const tombstones = checked.map(item => ({ type: 'shopping', key: shoppingItemKey(item), deleted_at: new Date().toISOString() }));
+    if (tombstones.length && !writeTombstones(mergeTombstones(deletedItems(), tombstones))) return;
     if (writeArray(SHOPPING_KEY, shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); }
   });
   byId('save-finish-recipe')?.addEventListener('click', () => saveRecipe(typeof currentDish !== 'undefined' ? currentDish : null));
@@ -3307,6 +3837,71 @@ const SLEVELS = [
 })();
 </script>
 
+
+<script>
+// ===== Hands-free cooking: browser-native speech, no recording or upload =====
+(() => {
+  const read = document.getElementById('voice-read');
+  const auto = document.getElementById('voice-auto');
+  const stop = document.getElementById('voice-stop');
+  const status = document.getElementById('voice-status');
+  if (!read || !auto || !stop || !status) return;
+  const supported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  let autoRead = false;
+  let lastStep = -1;
+  const setStatus = message => { status.textContent = message; };
+  const stopSpeech = () => { if (supported) window.speechSynthesis.cancel(); };
+  const currentText = () => {
+    const node = document.getElementById('cook-step');
+    return node ? node.innerText.trim() : '';
+  };
+  const speak = () => {
+    if (!supported) { setStatus('Voice playback is not supported in this browser.'); return; }
+    const text = currentText();
+    if (!text) return;
+    stopSpeech();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.94;
+    utterance.pitch = 1;
+    utterance.onstart = () => setStatus('Reading the current cooking step…');
+    utterance.onend = () => setStatus(autoRead ? 'Auto-read is on. The next step will be read when you move forward.' : 'Step finished. Tap Read this step whenever you need it again.');
+    utterance.onerror = () => setStatus('Could not play voice in this browser. Try the read button again.');
+    window.speechSynthesis.speak(utterance);
+  };
+  if (!supported) {
+    read.disabled = true; auto.disabled = true; stop.disabled = true;
+    setStatus('Voice playback is not supported in this browser. Try an up-to-date Chrome, Edge or Safari.');
+    return;
+  }
+  read.addEventListener('click', speak);
+  stop.addEventListener('click', () => { stopSpeech(); setStatus('Voice stopped.'); });
+  auto.addEventListener('click', () => {
+    autoRead = !autoRead;
+    auto.setAttribute('aria-pressed', String(autoRead));
+    auto.classList.toggle('voice-active', autoRead);
+    auto.textContent = autoRead ? '▶ Auto-read: On' : '▶ Auto-read: Off';
+    if (autoRead) { lastStep = -1; speak(); }
+    else { stopSpeech(); setStatus('Auto-read is off.'); }
+  });
+  const originalRenderStep = window.renderStep;
+  if (typeof originalRenderStep === 'function') {
+    window.renderStep = function () {
+      originalRenderStep.apply(this, arguments);
+      const index = typeof stepIndex === 'number' ? stepIndex : -1;
+      if (autoRead && index !== lastStep) { lastStep = index; speak(); }
+      else if (!autoRead) lastStep = index;
+    };
+  }
+  // Stop speech when leaving the cooking screen or switching tabs.
+  const main = document.querySelector('main');
+  if (main && 'MutationObserver' in window) {
+    new MutationObserver(() => {
+      const cook = document.getElementById('cook');
+      if (cook && !cook.classList.contains('active')) { stopSpeech(); autoRead = false; auto.textContent = '▶ Auto-read: Off'; auto.classList.remove('voice-active'); auto.setAttribute('aria-pressed','false'); }
+    }).observe(main, {subtree:true,attributes:true,attributeFilter:['class']});
+  }
+})();
+</script>
 </body>
 
 
