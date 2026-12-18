@@ -437,19 +437,19 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .result .nav-row .btn{flex:1 1 140px}
   /* ===== Realistic veggies ===== */
 .arena .stain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-.it{width:120px;height:120px;margin:-60px 0 0 -60px;font-size:0}
-.it svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 6px 5px rgba(0,0,0,.5))}
-.it.gold svg{filter:drop-shadow(0 0 14px #ffd60a) drop-shadow(0 0 4px #fff)}
-.it.bad svg{filter:drop-shadow(0 0 14px #ff2d2d)}
-.it.ice svg{filter:drop-shadow(0 0 14px #5ac8fa)}
-.it.boss{width:124px;height:124px;margin:-62px 0 0 -62px}
-.it.boss svg{filter:drop-shadow(0 0 18px #ff9f1c)}
+.it{width:104px;height:104px;margin:-52px 0 0 -52px;font-size:0}
+.it svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 5px 4px rgba(0,0,0,.38))}
+.it.gold svg{filter:drop-shadow(0 0 12px #ffd60a) drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+.it.bad svg{filter:drop-shadow(0 0 12px #ff2d2d)}
+.it.ice svg{filter:drop-shadow(0 0 12px #5ac8fa)}
+.it.boss{width:116px;height:116px;margin:-58px 0 0 -58px}
+.it.boss svg{filter:drop-shadow(0 0 16px #ff9f1c)}
 .it .hp{right:4px;top:4px}
-.half{left:-60px;top:-60px;width:120px;height:120px;font-size:0}
-.half.big{left:-68px;top:-68px;width:136px;height:136px}
+.half{left:-52px;top:-52px;width:104px;height:104px;font-size:0}
+.half.big{left:-60px;top:-60px;width:120px;height:120px}
 .half.l,.half.r{clip-path:none;animation:ahalf .85s cubic-bezier(.3,.5,.7,1) forwards}
 .half .spin{display:block;width:100%;height:100%;transform:rotate(var(--cut,0rad))}
-.half svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 4px 4px rgba(0,0,0,.4))}
+.half svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 4px 4px rgba(0,0,0,.34))}
 @keyframes ahalf{to{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}}
   /* ===== End of the round ===== */
 .arena.done{height:150px}
@@ -2420,48 +2420,10 @@ const SLEVELS = [
     s.innerHTML = `<defs>${DEFS}</defs>`;
     document.body.appendChild(s);
   }
-  const PREMIUM_KEYS = new Set(Object.keys(PREMIUM_ART));
-  // High-detail raster sprites supply the glossy 3D surface; the SVG art remains as a safe fallback.
-  const SPRITE_TEXT_URL = '/static/veggies/veggie-atlas.b64';
-  const SPRITE_MAP = {
-    tomato: [0, 0], carrot: [1, 0], broccoli: [2, 0], corn: [3, 0],
-    eggplant: [0, 1], cucumber: [1, 1], mushroom: [2, 1], onion: [3, 1]
-  };
-  let spriteHref = '';
-  const SPRITE_READY = fetch(SPRITE_TEXT_URL, { cache: 'force-cache' })
-    .then(response => {
-      if (!response.ok) throw new Error('Sprite atlas request failed: ' + response.status);
-      return response.text();
-    })
-    .then(encoded => {
-      const data = encoded.trim();
-      if (!data.startsWith('UklGR') || data.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
-        throw new Error('Sprite atlas data is incomplete or invalid.');
-      }
-      const binary = atob(data);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      spriteHref = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
-      const probe = new Image();
-      probe.src = spriteHref;
-      if (typeof probe.decode === 'function') return probe.decode().then(() => true);
-      return new Promise((resolve, reject) => {
-        probe.onload = () => resolve(true);
-        probe.onerror = () => reject(new Error('Sprite atlas could not be decoded.'));
-      });
-    })
-    .catch(error => {
-      console.warn('Premium vegetable sprites unavailable; using vector artwork.', error);
-      return false;
-    });
-
-  const spriteMarkup = key => {
-    const cell = SPRITE_MAP[key];
-    if (!cell || !spriteHref) return null;
-    const [col, row] = cell;
-    // The 4x2 atlas is scaled to a 400x200 SVG area: each cell maps to one 100x100 viewBox.
-    return '<image href="' + spriteHref + '" x="' + (-col * 100) + '" y="' + (-row * 100) + '" width="400" height="200" preserveAspectRatio="none"/>';
-  };
+  // Each vegetable is an individual, hand-drawn SVG illustration.
+  // Keep the game art in one consistent illustrated style; do not load the old raster photo atlas.
+  const SPRITE_READY = Promise.resolve(true);
+  const spriteMarkup = () => null;
   const whole = key => {
     const body = spriteMarkup(key) || (ART[key].svg + (DETAIL[key] || ''));
     return '<svg viewBox="0 0 100 100" role="img" aria-label="' + key + '"><g filter="url(#g-produce-shadow)">' + body + '</g></svg>';
@@ -2732,21 +2694,28 @@ const SLEVELS = [
       sctx.globalAlpha = 1;
     };
     // The two halves fly apart along your swipe, showing the cut
-    const halves = (it, ang) => {
+    const halves = (it, worldAngle) => {
       const wrap = document.createElement('div');
       wrap.className = 'splitwrap';
       wrap.style.left = it.px + 'px';
       wrap.style.top = it.py + 'px';
-      const a = ang - Math.PI / 2, nx = -Math.cos(a), ny = -Math.sin(a);
+
+      // The item is already rotated while flying. Convert the swipe into the
+      // item's local coordinate space before constructing its two cut faces.
+      const itemRotation = it.rotation || 0;
+      const localAngle = worldAngle - itemRotation;
+      const nx = -Math.sin(worldAngle), ny = Math.cos(worldAngle);
+
       ['l', 'r'].forEach((side, i) => {
-        const s = i ? -1 : 1;
+        const sign = i ? -1 : 1;
         const h = document.createElement('span');
         h.className = 'half ' + side + (it.p.type === 'boss' ? ' big' : '');
-        h.style.setProperty('--dx', (nx * s * 88) + 'px');
-        h.style.setProperty('--dy', (ny * s * 88 + 145) + 'px');
-        h.style.setProperty('--rot', (s * (48 + Math.random() * 42)) + 'deg');
-        h.style.setProperty('--cut', a + 'rad');
-        h.innerHTML = `<span class='spin'>${ART.half(it.p.key, side, ang)}</span>`;
+        h.style.setProperty('--dx', (nx * sign * 78) + 'px');
+        h.style.setProperty('--dy', (ny * sign * 78 + 132) + 'px');
+        h.style.setProperty('--rot', (sign * (42 + Math.random() * 38)) + 'deg');
+        // Preserve the vegetable's in-flight orientation as the two pieces separate.
+        h.style.setProperty('--cut', itemRotation + 'rad');
+        h.innerHTML = `<span class='spin'>${ART.half(it.p.key, side, localAngle)}</span>`;
         wrap.appendChild(h);
       });
       layer.appendChild(wrap);
@@ -2765,7 +2734,7 @@ const SLEVELS = [
       }
       layer.appendChild(el);
       if (p.type !== 'bad') goodSeen++;
-      items.push({ p, el, px: -999, py: -999, r: p.type === 'boss' ? 66 : 46, dead: false, hp: p.hp, hitAt: 0 });
+      items.push({ p, el, px: -999, py: -999, rotation: 0, r: p.type === 'boss' ? 54 : 42, dead: false, hp: p.hp, hitAt: 0 });
     };
 
     // What happens when a swipe or tap cuts an item
@@ -2963,7 +2932,8 @@ const SLEVELS = [
         const p = it.p, tau = gt - p.t0;
         it.px = (p.x0 + p.vx * tau) * W;
         it.py = (1 - (p.y0 + p.vy * tau - 0.5 * p.g * tau * tau)) * H;
-        it.el.style.transform = `translate(${it.px}px,${it.py}px) rotate(${p.spin * tau}rad)`;
+        it.rotation = p.spin * tau;
+        it.el.style.transform = `translate(${it.px}px,${it.py}px) rotate(${it.rotation}rad)`;
         if (tau > p.T) {
           it.dead = true;
           it.el.remove();
