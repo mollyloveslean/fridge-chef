@@ -659,16 +659,17 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <div class='panel'><span class='label'>My cookbook</span><h3 id='smart-cookbook-total' style='font-size:1.8rem'>0 recipes</h3></div>
       <div class='panel'><span class='label'>Shopping list</span><h3 id='smart-shopping-total' style='font-size:1.8rem'>0 items</h3></div>
     </div>
+    <p id='smart-sync-status' class='smart-safety-note' aria-live='polite'>Sign in to sync your recipes and shopping list across devices. Guests keep their data on this device.</p>
     <div class='smart-tabs' role='tablist' aria-label='Smart Kitchen sections'>
       <button class='smart-tab active' type='button' data-smart-tab='cookbook' role='tab' aria-selected='true'>&#128218; My cookbook</button>
       <button class='smart-tab' type='button' data-smart-tab='shopping' role='tab' aria-selected='false'>&#128722; Shopping list</button>
     </div>
     <section id='smart-cookbook-panel'>
-      <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Saved on this device only.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
+      <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Synced across devices when you are signed in. Guests keep a local copy.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
       <div id='cookbook-list'></div>
     </section>
     <section id='smart-shopping-panel' hidden>
-      <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. This list stays on this device.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
+      <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. Synced across devices when you are signed in.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
       <form class='smart-add-form' id='shopping-add-form'><input class='smart-add-input' id='shopping-custom-input' maxlength='90' placeholder='Add an item, e.g. olive oil' aria-label='New shopping item'><button class='btn' type='submit'>Add item</button></form>
       <div id='shopping-list' class='shopping-list'></div>
       <p class='smart-safety-note'>Ingredient amounts are suggestions from the recipe. Check package labels and quantities when shopping, especially for ingredients you need to avoid.</p>
@@ -1534,6 +1535,7 @@ const SLEVELS = [
       const { data } = await sb.from('profiles').select('*').eq('id', S.user.id).maybeSingle();
       S.profile = data;
     }
+    window.dispatchEvent(new CustomEvent('fc:session', { detail: { user: S.user } }));
     applyTheme(S.profile ? S.profile.color : 'orange');
     renderNavChip();
     renderShare();
@@ -3097,14 +3099,162 @@ const SLEVELS = [
       return Array.isArray(value) ? value : [];
     } catch (error) { return []; }
   };
+  let cloudUserId = null;
+  let cloudReady = false;
+  let cloudSessionVersion = 0;
+  let syncTimer = null;
+  let saveQueue = Promise.resolve();
+  let applyingCloudData = false;
+
   const writeArray = (key, value) => {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
-    catch (error) { setStatus('Storage is full or unavailable. Remove some saved items and try again.'); return false; }
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      if (!applyingCloudData) scheduleCloudSync();
+      return true;
+    } catch (error) {
+      setStatus('Storage is full or unavailable. Remove some saved items and try again.');
+      return false;
+    }
   };
   const cookbook = () => readArray(COOKBOOK_KEY);
   const shopping = () => readArray(SHOPPING_KEY);
   const normalize = value => String(value || '').trim().toLocaleLowerCase();
+
   const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+  function syncMessage(message) {
+    const el = byId('smart-sync-status');
+    if (el) el.textContent = message;
+  }
+
+  function mergeCookbook(localItems, cloudItems) {
+    const merged = new Map();
+    [...(cloudItems || []), ...(localItems || [])].forEach(item => {
+      if (!item || !item.name) return;
+      const key = normalize(item.name);
+      const previous = merged.get(key);
+      const stamp = Date.parse(item.saved_at || 0) || 0;
+      const previousStamp = previous ? (Date.parse(previous.saved_at || 0) || 0) : -1;
+      if (!previous || stamp >= previousStamp) merged.set(key, item);
+    });
+    return [...merged.values()].sort((a, b) =>
+      (Date.parse(b.saved_at || 0) || 0) - (Date.parse(a.saved_at || 0) || 0)
+    ).slice(0, 100);
+  }
+
+  function shoppingItemKey(item) {
+    return [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|');
+  }
+
+  function mergeShopping(localItems, cloudItems) {
+    const merged = new Map();
+    [...(cloudItems || []), ...(localItems || [])].forEach(item => {
+      if (!item || !item.name) return;
+      const key = shoppingItemKey(item);
+      const previous = merged.get(key);
+      const stamp = Date.parse(item.updated_at || item.added_at || 0) || 0;
+      const previousStamp = previous ? (Date.parse(previous.updated_at || previous.added_at || 0) || 0) : -1;
+      if (!previous || stamp >= previousStamp) merged.set(key, item);
+    });
+    return [...merged.values()];
+  }
+
+  async function saveCloudData() {
+    const client = window.FC && window.FC.sb;
+    const userId = cloudUserId;
+    if (!client || !userId || !cloudReady) return;
+    const { error } = await client.from('smart_kitchen_data').upsert({
+      user_id: userId,
+      cookbook: cookbook(),
+      shopping_list: shopping(),
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+    if (userId !== cloudUserId) return;
+    if (error) syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
+    else syncMessage('Synced to your account.');
+  }
+
+  function scheduleCloudSync() {
+    if (!cloudReady || !cloudUserId) return;
+    clearTimeout(syncTimer);
+    syncMessage('Saving changes to your account…');
+    syncTimer = setTimeout(() => {
+      saveQueue = saveQueue.then(saveCloudData).catch(() => {
+        syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
+      });
+    }, 500);
+  }
+
+  async function handleCloudSession(user) {
+    const version = ++cloudSessionVersion;
+    clearTimeout(syncTimer);
+    cloudReady = false;
+    cloudUserId = user && user.id ? user.id : null;
+    if (!cloudUserId) {
+      syncMessage('Sign in to sync your recipes and shopping list across devices. Guests keep a local copy.');
+      return;
+    }
+    const client = window.FC && window.FC.sb;
+    if (!client) {
+      cloudUserId = null;
+      syncMessage('Cloud sync is unavailable. Your data remains on this device.');
+      return;
+    }
+
+    syncMessage('Syncing your Smart Kitchen…');
+    const userId = cloudUserId;
+    const { data, error } = await client
+      .from('smart_kitchen_data')
+      .select('cookbook, shopping_list')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (version !== cloudSessionVersion) return;
+    if (error) {
+      cloudUserId = null;
+      syncMessage('Could not sync right now. Your data remains on this device.');
+      return;
+    }
+
+    const mergedCookbook = mergeCookbook(cookbook(), data && data.cookbook);
+    const mergedShopping = mergeShopping(shopping(), data && data.shopping_list);
+    applyingCloudData = true;
+    const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
+    const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    applyingCloudData = false;
+    if (!cookbookSaved || !shoppingSaved) {
+      cloudUserId = null;
+      syncMessage('Device storage is unavailable. Cloud sync was not started.');
+      return;
+    }
+
+    const { error: saveError } = await client.from('smart_kitchen_data').upsert({
+      user_id: userId,
+      cookbook: mergedCookbook,
+      shopping_list: mergedShopping,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+
+    if (version !== cloudSessionVersion) return;
+    if (saveError) {
+      cloudUserId = null;
+      syncMessage('Could not finish syncing. Your data remains on this device.');
+      return;
+    }
+    cloudReady = true;
+    syncMessage('Synced to your account. Changes will be available on your other devices.');
+    updateCounts();
+    renderCookbook();
+    renderShopping();
+  }
+
+  window.addEventListener('fc:session', event => {
+    handleCloudSession(event.detail && event.detail.user);
+  });
+  if (window.FC && window.FC.S && window.FC.S.user) {
+    handleCloudSession(window.FC.S.user);
+  }
+
 
   function setStatus(message) {
     const el = byId('smart-finish-status');
@@ -3162,7 +3312,7 @@ const SLEVELS = [
       list.push({
         id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
         name, amount, unit, source: String(dish.name || 'Recipe'), checked: false,
-        added_at: new Date().toISOString()
+        added_at: new Date().toISOString(), updated_at: new Date().toISOString()
       });
       added++;
     });
@@ -3243,7 +3393,7 @@ const SLEVELS = [
       const check = document.createElement('input'); check.type = 'checkbox'; check.checked = !!item.checked;
       check.setAttribute('aria-label', 'Mark ' + item.name + ' as purchased');
       check.addEventListener('change', () => {
-        const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked: check.checked } : entry);
+        const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked: check.checked, updated_at: new Date().toISOString() } : entry);
         if (writeArray(SHOPPING_KEY, updated)) { renderShopping(); updateCounts(); }
       });
       const name = document.createElement('span'); name.className = 'shopping-name';
@@ -3290,7 +3440,7 @@ const SLEVELS = [
     if (list.some(item => normalize(item.name) === normalize(name) && !item.amount)) {
       input.value = ''; setStatus('That item is already on your list.'); return;
     }
-    list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString() });
+    list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     if (writeArray(SHOPPING_KEY, list)) { input.value = ''; renderShopping(); updateCounts(); }
   });
   byId('clear-shopping-done')?.addEventListener('click', () => {
