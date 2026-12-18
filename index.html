@@ -577,6 +577,21 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 #game .arena .half{filter:drop-shadow(0 7px 6px rgba(0,0,0,.32))}
 #game .arena .half svg{filter:saturate(1.12) contrast(1.07) drop-shadow(0 1px 1px rgba(0,0,0,.18))}
 @media(prefers-reduced-motion:reduce){#game .arena .it,#game .arena .it *{transform-style:flat}}
+
+/* ===== Veggie Chop: detailed produce surfaces ===== */
+#game .arena .it svg{filter:saturate(1.18) contrast(1.08) drop-shadow(0 7px 5px rgba(0,0,0,.35))}
+#game .arena .it::before{content:'';position:absolute;inset:8% 12%;z-index:2;pointer-events:none;border-radius:48%;background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.58),transparent 24%),radial-gradient(ellipse at 76% 78%,rgba(0,0,0,.24),transparent 55%);mix-blend-mode:screen;opacity:.68}
+#game .arena .it::after{content:'';position:absolute;inset:9% 13%;z-index:3;pointer-events:none;border-radius:48%;box-shadow:inset 2px 3px 7px rgba(255,255,255,.16),inset -4px -7px 10px rgba(0,0,0,.18);border:1px solid rgba(255,255,255,.14)}
+#game .arena .it.gold::before{background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.85),transparent 30%),radial-gradient(ellipse at 76% 78%,rgba(190,105,0,.25),transparent 55%)}
+#game .arena .it.ice::before{background:radial-gradient(ellipse at 25% 16%,rgba(255,255,255,.9),transparent 28%),repeating-linear-gradient(135deg,transparent 0 11px,rgba(255,255,255,.17) 12px 13px)}
+#game .arena .half{filter:drop-shadow(0 7px 6px rgba(0,0,0,.35))}
+#game .arena .half svg{filter:saturate(1.15) contrast(1.08)}
+/* Hands-free cooking controls */
+.voice-controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:14px 0 2px;padding:12px 14px;border:1px solid var(--line);border-radius:15px;background:var(--card)}
+.voice-controls .btn{flex:1 1 125px;min-height:42px}
+.voice-status{width:100%;font-size:.82rem;color:var(--muted);margin:0}
+.voice-controls .btn.voice-active{background:#176b55;color:#fff}
+@media(max-width:560px){.voice-controls{padding:10px}.voice-controls .btn{flex:1 1 100px}}
 </style>
 </head>
 <body>
@@ -686,6 +701,12 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
         <div class='step-card' id='step-card'>
           <div class='step-num' id='step-num'>1</div>
           <p class='step-text' id='cook-step'></p>
+        </div>
+        <div class='voice-controls' id='voice-controls'>
+          <button class='btn secondary' type='button' id='voice-read'>🔊 Read this step</button>
+          <button class='btn secondary' type='button' id='voice-auto' aria-pressed='false'>▶ Auto-read: Off</button>
+          <button class='btn secondary' type='button' id='voice-stop'>■ Stop</button>
+          <p class='voice-status' id='voice-status' aria-live='polite'>Voice cooking uses your browser's built-in speech. No audio is uploaded.</p>
         </div>
         <div class='nav-row'>
           <button class='btn secondary' id='prev-btn'>Back</button>
@@ -2351,18 +2372,18 @@ const SLEVELS = [
 
   // svg = the whole veggie. flesh = the color you see on the cut. seed = optional seeds on the cut. juice = the color of the splashes.
   const ART = {
-    tomato: { flesh: '#ff5a4f', seed: '#ffe9a0', juice: '#e63946', svg: `<path d='M50 22C26 20 10 38 12 58c2 22 20 34 38 34s36-12 38-34C90 38 74 20 50 22z' fill='url(#g-tom)'/><path d='M27 40c6-10 18-13 28-9' stroke='rgba(255,255,255,.65)' stroke-width='5' stroke-linecap='round' fill='none'/><ellipse cx='70' cy='66' rx='4' ry='7' fill='rgba(255,255,255,.18)' transform='rotate(-20 70 66)'/><path d='M50 26l-12-7 10-1-4-9 8 6 4-9 3 10 11-5-6 10 11 3-12 3 3 8-9-5-7 8-1-9-9 2z' fill='url(#g-leaf)'/>` },
-    carrot: { flesh: '#ff9d33', juice: '#ff8a2b', svg: `<g transform='rotate(35 50 52)'><path d='M50 16c11 0 15 9 13 23L55 92c-1 4-9 4-10 0L37 39C35 25 39 16 50 16z' fill='url(#g-car)'/><path d='M42 42h11M41 56h12M44 70h8' stroke='rgba(120,50,0,.5)' stroke-width='2.2' stroke-linecap='round'/><path d='M43 26c-3 9-3 20-1 30' stroke='rgba(255,255,255,.45)' stroke-width='3.5' stroke-linecap='round' fill='none'/><path d='M45 17c-8-6-11-13-7-15 6 2 8 8 7 15zM50 16c-1-9 1-14 6-15 3 5 0 11-6 15zM55 18c6-5 11-6 13-3-2 6-8 6-13 3z' fill='url(#g-leaf)'/></g>` },
-    broccoli: { flesh: '#9fe56f', juice: '#4caf3a', svg: `<path d='M41 62h18l5 32H36z' fill='url(#g-stem)'/><path d='M44 62l-3 30M56 62l3 30' stroke='rgba(70,120,40,.35)' stroke-width='2'/><g fill='url(#g-bro)'><circle cx='29' cy='44' r='19'/><circle cx='50' cy='30' r='21'/><circle cx='71' cy='44' r='19'/><circle cx='39' cy='56' r='17'/><circle cx='61' cy='56' r='17'/></g><g fill='rgba(15,80,25,.3)'><circle cx='24' cy='40' r='3'/><circle cx='36' cy='48' r='2.5'/><circle cx='46' cy='24' r='3'/><circle cx='58' cy='34' r='2.5'/><circle cx='68' cy='44' r='3'/><circle cx='78' cy='50' r='2.5'/><circle cx='50' cy='58' r='3'/></g><g fill='rgba(255,255,255,.28)'><circle cx='40' cy='20' r='3.5'/><circle cx='22' cy='34' r='3'/><circle cx='64' cy='28' r='3'/></g>` },
-    corn: { flesh: '#ffec80', juice: '#f4d03f', svg: `<ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#g-corn)'/><ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#p-kern)'/><path d='M38 20c-4 12-4 28 0 44' stroke='rgba(255,255,255,.4)' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M50 92C27 88 22 62 33 48c-4 18 6 34 17 44zM50 92c23-4 28-30 17-44 4 18-6 34-17 44z' fill='url(#g-leaf)'/>` },
-    eggplant: { flesh: '#efe3b0', seed: '#8a6a3a', juice: '#7b3fa0', svg: `<path d='M62 20c15 13 21 37 9 61-8 14-27 17-35 7C27 76 34 42 52 25z' fill='url(#g-egg)'/><path d='M44 34c-6 11-9 24-7 38' stroke='rgba(255,255,255,.4)' stroke-width='4.5' stroke-linecap='round' fill='none'/><path d='M50 27l9-9 9 5-3 9-11 3z' fill='url(#g-leaf)'/><path d='M62 18c0-6 2-11 7-14' stroke='#3f7d2c' stroke-width='5' stroke-linecap='round' fill='none'/>` },
+    tomato: { flesh: '#ff5a4f', seed: '#ffe9a0', juice: '#e63946', svg: `<path d='M50 22C26 20 10 38 12 58c2 22 20 34 38 34s36-12 38-34C90 38 74 20 50 22z' fill='url(#g-tom)'/><path d='M27 40c6-10 18-13 28-9' stroke='rgba(255,255,255,.65)' stroke-width='5' stroke-linecap='round' fill='none'/><ellipse cx='70' cy='66' rx='4' ry='7' fill='rgba(255,255,255,.18)' transform='rotate(-20 70 66)'/><path d='M18 49c7-9 17-13 29-13M19 60c9 7 18 10 31 10M51 36c12-2 22 3 30 12' fill='none' stroke='rgba(110,15,25,.16)' stroke-width='1.8' stroke-linecap='round'/><g fill='rgba(255,235,220,.28)'><circle cx='29' cy='52' r='1'/><circle cx='36' cy='75' r='.9'/><circle cx='68' cy='48' r='1.1'/><circle cx='77' cy='61' r='.9'/><circle cx='57' cy='82' r='.8'/></g><path d='M50 26l-12-7 10-1-4-9 8 6 4-9 3 10 11-5-6 10 11 3-12 3 3 8-9-5-7 8-1-9-9 2z' fill='url(#g-leaf)'/>` },
+    carrot: { flesh: '#ff9d33', juice: '#ff8a2b', svg: `<g transform='rotate(35 50 52)'><path d='M50 16c11 0 15 9 13 23L55 92c-1 4-9 4-10 0L37 39C35 25 39 16 50 16z' fill='url(#g-car)'/><path d='M42 42h11M41 56h12M44 70h8' stroke='rgba(120,50,0,.5)' stroke-width='2.2' stroke-linecap='round'/><path d='M39 31c4 2 8 2 13 0M41 48c4 2 9 2 13 0M42 63c4 2 8 2 11 0M45 78l6-1' stroke='rgba(255,220,160,.42)' stroke-width='1.4' fill='none' stroke-linecap='round'/><path d='M47 88l3 7 3-8' stroke='rgba(125,55,0,.3)' stroke-width='1.2' fill='none'/><path d='M43 26c-3 9-3 20-1 30' stroke='rgba(255,255,255,.45)' stroke-width='3.5' stroke-linecap='round' fill='none'/><path d='M45 17c-8-6-11-13-7-15 6 2 8 8 7 15zM50 16c-1-9 1-14 6-15 3 5 0 11-6 15zM55 18c6-5 11-6 13-3-2 6-8 6-13 3z' fill='url(#g-leaf)'/></g>` },
+    broccoli: { flesh: '#9fe56f', juice: '#4caf3a', svg: `<path d='M41 62h18l5 32H36z' fill='url(#g-stem)'/><path d='M44 62l-3 30M56 62l3 30' stroke='rgba(70,120,40,.35)' stroke-width='2'/><g fill='url(#g-bro)'><circle cx='29' cy='44' r='19'/><circle cx='50' cy='30' r='21'/><circle cx='71' cy='44' r='19'/><circle cx='39' cy='56' r='17'/><circle cx='61' cy='56' r='17'/></g><g fill='rgba(15,80,25,.3)'><circle cx='24' cy='40' r='3'/><circle cx='36' cy='48' r='2.5'/><circle cx='46' cy='24' r='3'/><circle cx='58' cy='34' r='2.5'/><circle cx='68' cy='44' r='3'/><circle cx='78' cy='50' r='2.5'/><circle cx='50' cy='58' r='3'/><circle cx='31' cy='29' r='2'/><circle cx='43' cy='14' r='2'/><circle cx='58' cy='17' r='2'/><circle cx='76' cy='35' r='2'/><circle cx='31' cy='56' r='2'/><circle cx='67' cy='61' r='2'/></g><g fill='rgba(255,255,255,.18)'><circle cx='32' cy='35' r='1.5'/><circle cx='47' cy='22' r='1.7'/><circle cx='61' cy='26' r='1.5'/><circle cx='73' cy='48' r='1.5'/></g><g fill='rgba(255,255,255,.28)'><circle cx='40' cy='20' r='3.5'/><circle cx='22' cy='34' r='3'/><circle cx='64' cy='28' r='3'/></g>` },
+    corn: { flesh: '#ffec80', juice: '#f4d03f', svg: `<ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#g-corn)'/><ellipse cx='50' cy='46' rx='20' ry='37' fill='url(#p-kern)'/><path d='M36 16c-5 17-5 43 0 60M44 10c-3 22-3 49 0 72M56 10c3 22 3 49 0 72M64 16c5 17 5 43 0 60' stroke='rgba(255,255,255,.22)' stroke-width='1.1' fill='none'/><path d='M38 20c-4 12-4 28 0 44' stroke='rgba(255,255,255,.4)' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M50 92C27 88 22 62 33 48c-4 18 6 34 17 44zM50 92c23-4 28-30 17-44 4 18-6 34-17 44z' fill='url(#g-leaf)'/>` },
+    eggplant: { flesh: '#efe3b0', seed: '#8a6a3a', juice: '#7b3fa0', svg: `<path d='M62 20c15 13 21 37 9 61-8 14-27 17-35 7C27 76 34 42 52 25z' fill='url(#g-egg)'/><path d='M44 34c-6 11-9 24-7 38' stroke='rgba(255,255,255,.4)' stroke-width='4.5' stroke-linecap='round' fill='none'/><path d='M70 42c6 14 5 28-2 40' stroke='rgba(20,5,45,.26)' stroke-width='2' fill='none'/><path d='M52 29c7-5 15-5 21 0' stroke='rgba(225,190,255,.25)' stroke-width='1.6' fill='none'/><path d='M50 27l9-9 9 5-3 9-11 3z' fill='url(#g-leaf)'/><path d='M62 18c0-6 2-11 7-14' stroke='#3f7d2c' stroke-width='5' stroke-linecap='round' fill='none'/>` },
     cucumber: { flesh: '#d9f2a2', seed: '#f3fbd6', juice: '#7ccf4a', svg: `<g transform='rotate(-32 50 50)'><rect x='36' y='5' width='28' height='90' rx='14' fill='url(#g-cuc)'/><g fill='rgba(255,255,255,.32)'><circle cx='44' cy='22' r='1.8'/><circle cx='54' cy='30' r='1.8'/><circle cx='45' cy='42' r='1.8'/><circle cx='55' cy='54' r='1.8'/><circle cx='45' cy='66' r='1.8'/><circle cx='54' cy='78' r='1.8'/></g><path d='M43 14c-3 22-3 52 0 74' stroke='rgba(215,245,150,.55)' stroke-width='3.5' stroke-linecap='round' fill='none'/><rect x='44' y='2' width='12' height='6' rx='3' fill='#4f7f2a'/></g>` },
-    mushroom: { flesh: '#f4e9d9', juice: '#c9a27e', svg: `<path d='M43 54h14l4 34c0 4-22 4-22 0z' fill='url(#g-mstem)'/><path d='M8 58C8 28 28 12 50 12s42 16 42 46c0 5-8 7-42 7S8 63 8 58z' fill='url(#g-mush)'/><path d='M22 36c6-9 17-14 28-14' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><g fill='rgba(255,255,255,.32)'><circle cx='64' cy='30' r='4'/><circle cx='76' cy='44' r='3'/><circle cx='52' cy='40' r='2.5'/></g><path d='M16 60c12 4 56 4 68 0' stroke='rgba(90,55,25,.35)' stroke-width='3' fill='none'/>` },
-    onion: { flesh: '#f8eefd', juice: '#e9d8ff', svg: `<path d='M50 12c6 11 28 19 35 40 6 21-9 40-35 40S9 73 15 52c8-21 29-29 35-40z' fill='url(#g-onion)'/><path d='M50 16c-15 25-16 57 0 76M50 16c15 25 16 57 0 76M33 28c-9 20-7 44 4 60M67 28c9 20 7 44-4 60' stroke='rgba(110,35,110,.4)' stroke-width='2' fill='none'/><path d='M50 12c-3-6-1-10 4-12' stroke='#cdb07a' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M26 38c4-8 10-13 17-16' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M42 92c2 5 5 8 8 8s6-3 8-8' stroke='#e8d6b0' stroke-width='3' fill='none'/>` },
-    chili: { flesh: '#ff8a7a', seed: '#ffe9a0', juice: '#ff3b30', svg: `<path d='M30 22c22-3 46 9 52 42 2 14-4 25-10 29-2-18-9-31-27-37-12-4-19-11-15-34z' fill='url(#g-chili)'/><path d='M36 26c-2-9 0-15 7-18 3 4 2 10-2 17z' fill='url(#g-leaf)'/><path d='M40 34c11 2 22 9 28 24' stroke='rgba(255,255,255,.55)' stroke-width='4.5' stroke-linecap='round' fill='none'/>` },
+    mushroom: { flesh: '#f4e9d9', juice: '#c9a27e', svg: `<path d='M43 54h14l4 34c0 4-22 4-22 0z' fill='url(#g-mstem)'/><path d='M8 58C8 28 28 12 50 12s42 16 42 46c0 5-8 7-42 7S8 63 8 58z' fill='url(#g-mush)'/><path d='M22 36c6-9 17-14 28-14' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M18 56c8 5 18 7 29 7M82 55c-7 5-16 7-28 8' stroke='rgba(80,45,20,.2)' stroke-width='1.6' fill='none'/><path d='M39 69c7 3 15 3 22 0' stroke='rgba(255,255,255,.24)' stroke-width='2' fill='none'/><g fill='rgba(255,255,255,.32)'><circle cx='64' cy='30' r='4'/><circle cx='76' cy='44' r='3'/><circle cx='52' cy='40' r='2.5'/></g><path d='M25 61l7 7M35 62l4 8M45 63l1 8M55 63l-1 8M65 62l-4 8M75 61l-7 7' stroke='rgba(115,75,45,.28)' stroke-width='1.2' fill='none'/><path d='M16 60c12 4 56 4 68 0' stroke='rgba(90,55,25,.35)' stroke-width='3' fill='none'/><path d='M27 62c7 3 14 4 23 4s17-1 23-4' stroke='rgba(255,255,255,.3)' stroke-width='1.5' fill='none'/>` },
+    onion: { flesh: '#f8eefd', juice: '#e9d8ff', svg: `<path d='M50 12c6 11 28 19 35 40 6 21-9 40-35 40S9 73 15 52c8-21 29-29 35-40z' fill='url(#g-onion)'/><path d='M50 16c-15 25-16 57 0 76M50 16c15 25 16 57 0 76M33 28c-9 20-7 44 4 60M67 28c9 20 7 44-4 60' stroke='rgba(110,35,110,.4)' stroke-width='2' fill='none'/><path d='M23 48c8-8 16-13 27-15M77 48c-8-8-16-13-27-15' stroke='rgba(255,255,255,.34)' stroke-width='1.7' fill='none'/><path d='M50 12c-3-6-1-10 4-12' stroke='#cdb07a' stroke-width='4' stroke-linecap='round' fill='none'/><path d='M26 38c4-8 10-13 17-16' stroke='rgba(255,255,255,.5)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M42 92c2 5 5 8 8 8s6-3 8-8' stroke='#e8d6b0' stroke-width='3' fill='none'/>` },
+    chili: { flesh: '#ff8a7a', seed: '#ffe9a0', juice: '#ff3b30', svg: `<path d='M30 22c22-3 46 9 52 42 2 14-4 25-10 29-2-18-9-31-27-37-12-4-19-11-15-34z' fill='url(#g-chili)'/><path d='M36 26c-2-9 0-15 7-18 3 4 2 10-2 17z' fill='url(#g-leaf)'/><path d='M40 34c11 2 22 9 28 24' stroke='rgba(255,255,255,.55)' stroke-width='4.5' stroke-linecap='round' fill='none'/><path d='M48 48c12 4 20 15 23 29' stroke='rgba(110,0,0,.3)' stroke-width='1.5' fill='none'/><path d='M35 40c2 7 6 11 12 14' stroke='rgba(255,210,190,.3)' stroke-width='1.3' fill='none'/>` },
     gold: { flesh: '#fff2a0', juice: '#ffd60a', svg: `<path d='M50 5l13 28 31 4-23 21 6 31-27-15-27 15 6-31L6 37l31-4z' fill='url(#g-gold)' stroke='#b8860b' stroke-width='3' stroke-linejoin='round'/><path d='M50 16l8 19 20 3-15 14' stroke='rgba(255,255,255,.6)' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/><circle cx='36' cy='34' r='3' fill='#fff' opacity='.8'/>` },
     ice: { flesh: '#e8f9ff', juice: '#7fd8ff', svg: `<rect x='14' y='14' width='72' height='72' rx='15' fill='url(#g-ice)' stroke='rgba(255,255,255,.85)' stroke-width='3'/><path d='M24 26h30M24 26v24' stroke='rgba(255,255,255,.85)' stroke-width='5' stroke-linecap='round' fill='none'/><path d='M30 70l16-16 14 10 12-14' stroke='rgba(255,255,255,.55)' stroke-width='2.5' stroke-linecap='round' fill='none'/><circle cx='66' cy='32' r='4' fill='rgba(255,255,255,.7)'/>` },
-    pumpkin: { flesh: '#ffb347', seed: '#fff0c0', juice: '#ff9f1c', svg: `<ellipse cx='50' cy='60' rx='44' ry='34' fill='url(#g-pump)'/><path d='M50 26c-16 7-24 20-24 34s8 27 24 34M50 26c16 7 24 20 24 34s-8 27-24 34' stroke='rgba(150,60,0,.5)' stroke-width='3.5' fill='none'/><path d='M50 26v-15l9-7' stroke='#5a7d2a' stroke-width='9' stroke-linecap='round' fill='none'/><path d='M20 48c4-9 11-15 20-18' stroke='rgba(255,255,255,.45)' stroke-width='5.5' stroke-linecap='round' fill='none'/>` }
+    pumpkin: { flesh: '#ffb347', seed: '#fff0c0', juice: '#ff9f1c', svg: `<ellipse cx='50' cy='60' rx='44' ry='34' fill='url(#g-pump)'/><path d='M50 26c-16 7-24 20-24 34s8 27 24 34M50 26c16 7 24 20 24 34s-8 27-24 34' stroke='rgba(150,60,0,.5)' stroke-width='3.5' fill='none'/><path d='M50 30c-8 11-11 21-11 31s3 20 11 30M50 30c8 11 11 21 11 31s-3 20-11 30' stroke='rgba(255,215,145,.24)' stroke-width='2' fill='none'/><path d='M50 26v-15l9-7' stroke='#5a7d2a' stroke-width='9' stroke-linecap='round' fill='none'/><path d='M20 48c4-9 11-15 20-18' stroke='rgba(255,255,255,.45)' stroke-width='5.5' stroke-linecap='round' fill='none'/>` }
   };
 
   // The shared colors and patterns are added to the page once
@@ -3687,6 +3708,71 @@ const SLEVELS = [
 })();
 </script>
 
+
+<script>
+// ===== Hands-free cooking: browser-native speech, no recording or upload =====
+(() => {
+  const read = document.getElementById('voice-read');
+  const auto = document.getElementById('voice-auto');
+  const stop = document.getElementById('voice-stop');
+  const status = document.getElementById('voice-status');
+  if (!read || !auto || !stop || !status) return;
+  const supported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+  let autoRead = false;
+  let lastStep = -1;
+  const setStatus = message => { status.textContent = message; };
+  const stopSpeech = () => { if (supported) window.speechSynthesis.cancel(); };
+  const currentText = () => {
+    const node = document.getElementById('cook-step');
+    return node ? node.innerText.trim() : '';
+  };
+  const speak = () => {
+    if (!supported) { setStatus('Voice playback is not supported in this browser.'); return; }
+    const text = currentText();
+    if (!text) return;
+    stopSpeech();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.94;
+    utterance.pitch = 1;
+    utterance.onstart = () => setStatus('Reading the current cooking step…');
+    utterance.onend = () => setStatus(autoRead ? 'Auto-read is on. The next step will be read when you move forward.' : 'Step finished. Tap Read this step whenever you need it again.');
+    utterance.onerror = () => setStatus('Could not play voice in this browser. Try the read button again.');
+    window.speechSynthesis.speak(utterance);
+  };
+  if (!supported) {
+    read.disabled = true; auto.disabled = true; stop.disabled = true;
+    setStatus('Voice playback is not supported in this browser. Try an up-to-date Chrome, Edge or Safari.');
+    return;
+  }
+  read.addEventListener('click', speak);
+  stop.addEventListener('click', () => { stopSpeech(); setStatus('Voice stopped.'); });
+  auto.addEventListener('click', () => {
+    autoRead = !autoRead;
+    auto.setAttribute('aria-pressed', String(autoRead));
+    auto.classList.toggle('voice-active', autoRead);
+    auto.textContent = autoRead ? '▶ Auto-read: On' : '▶ Auto-read: Off';
+    if (autoRead) { lastStep = -1; speak(); }
+    else { stopSpeech(); setStatus('Auto-read is off.'); }
+  });
+  const originalRenderStep = window.renderStep;
+  if (typeof originalRenderStep === 'function') {
+    window.renderStep = function () {
+      originalRenderStep.apply(this, arguments);
+      const index = typeof stepIndex === 'number' ? stepIndex : -1;
+      if (autoRead && index !== lastStep) { lastStep = index; speak(); }
+      else if (!autoRead) lastStep = index;
+    };
+  }
+  // Stop speech when leaving the cooking screen or switching tabs.
+  const main = document.querySelector('main');
+  if (main && 'MutationObserver' in window) {
+    new MutationObserver(() => {
+      const cook = document.getElementById('cook');
+      if (cook && !cook.classList.contains('active')) { stopSpeech(); autoRead = false; auto.textContent = '▶ Auto-read: Off'; auto.classList.remove('voice-active'); auto.setAttribute('aria-pressed','false'); }
+    }).observe(main, {subtree:true,attributes:true,attributeFilter:['class']});
+  }
+})();
+</script>
 </body>
 
 
