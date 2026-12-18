@@ -385,8 +385,8 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .half{position:absolute;left:-34px;top:-34px;width:68px;height:68px;display:flex;align-items:center;justify-content:center;font-size:3.1rem;line-height:1}
 .half.l{clip-path:inset(0 50% 0 0);animation:ahalfl .75s ease-in forwards}
 .half.r{clip-path:inset(0 0 0 50%);animation:ahalfr .75s ease-in forwards}
-@keyframes ahalfl{to{transform:translate(-70px,170px) rotate(-80deg);opacity:0}}
-@keyframes ahalfr{to{transform:translate(70px,170px) rotate(80deg);opacity:0}}
+@keyframes ahalfl{to{transform:translate(var(--dx, -70px),var(--dy, 150px)) rotate(var(--rot, -65deg));opacity:0}}
+@keyframes ahalfr{to{transform:translate(var(--dx, 70px),var(--dy, 150px)) rotate(var(--rot, 65deg));opacity:0}}
 .arena .gfloat{z-index:7;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .arena .gfloat.pos{color:#7dff9a}
 .arena .gfloat.neg{color:#ff6b6b}
@@ -2467,13 +2467,31 @@ const SLEVELS = [
     return '<svg viewBox="0 0 100 100" role="img" aria-label="' + key + '"><g filter="url(#g-produce-shadow)">' + body + '</g></svg>';
   };
   let cutSvgId = 0;
-  function half(key, side) {
+  function half(key, side, angle) {
     const v = ART[key], uid = ++cutSvgId;
-    const left = side === 'l';
     const clip = 'cut-clip-' + uid;
-    const fallback = '<path d="M50 12v76" stroke="' + (v.flesh || '#fff') + '" stroke-width="7"/>';
+    const normal = { x: -Math.sin(angle || 0), y: Math.cos(angle || 0) };
+    const sign = side === 'l' ? 1 : -1;
+    let polygon = [{x:0,y:0},{x:100,y:0},{x:100,y:100},{x:0,y:100}];
+    const inside = p => ((p.x - 50) * normal.x + (p.y - 50) * normal.y) * sign >= -0.001;
+    const cross = (a,b) => {
+      const da = ((a.x - 50) * normal.x + (a.y - 50) * normal.y) * sign;
+      const db = ((b.x - 50) * normal.x + (b.y - 50) * normal.y) * sign;
+      const t = da / (da - db);
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    };
+    const clipped = [];
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i], b = polygon[(i + 1) % polygon.length], ia = inside(a), ib = inside(b);
+      if (ia) clipped.push(a);
+      if (ia !== ib) clipped.push(cross(a,b));
+    }
+    const points = clipped.map(p => p.x.toFixed(2) + ',' + p.y.toFixed(2)).join(' ');
+    const fallback = '<ellipse cx="50" cy="50" rx="19" ry="25" fill="' + (v.flesh || '#fff') + '" stroke="rgba(90,45,20,.55)" stroke-width="3"/>';
     const base = spriteMarkup(key) || (v.svg + (DETAIL[key] || ''));
-    return '<svg viewBox="0 0 100 100"><defs><clipPath id="' + clip + '"><rect x="' + (left ? 0 : 50) + '" y="0" width="50" height="100"/></clipPath></defs><g filter="url(#g-produce-shadow)" clip-path="url(#' + clip + ')">' + base + (CUT_ART[key] || fallback) + (CUT_DETAIL[key] || '') + '</g></svg>';
+    const cutFace = (CUT_ART[key] || fallback) + (CUT_DETAIL[key] || '');
+    const degrees = (angle || 0) * 180 / Math.PI;
+    return '<svg viewBox="0 0 100 100"><defs><clipPath id="' + clip + '"><polygon points="' + points + '"/></clipPath></defs><g filter="url(#g-produce-shadow)" clip-path="url(#' + clip + ')">' + base + '<g transform="rotate(' + degrees.toFixed(2) + ' 50 50)">' + cutFace + '</g></g></svg>';
   }
   const juice = key => (ART[key] && ART[key].juice) || '#ffffff';
 
@@ -2724,11 +2742,11 @@ const SLEVELS = [
         const s = i ? -1 : 1;
         const h = document.createElement('span');
         h.className = 'half ' + side + (it.p.type === 'boss' ? ' big' : '');
-        h.style.setProperty('--dx', (nx * s * 90) + 'px');
-        h.style.setProperty('--dy', (ny * s * 90 + 170) + 'px');
-        h.style.setProperty('--rot', (s * (40 + Math.random() * 60)) + 'deg');
+        h.style.setProperty('--dx', (nx * s * 88) + 'px');
+        h.style.setProperty('--dy', (ny * s * 88 + 145) + 'px');
+        h.style.setProperty('--rot', (s * (48 + Math.random() * 42)) + 'deg');
         h.style.setProperty('--cut', a + 'rad');
-        h.innerHTML = `<span class='spin'>${ART.half(it.p.key, side)}</span>`;
+        h.innerHTML = `<span class='spin'>${ART.half(it.p.key, side, ang)}</span>`;
         wrap.appendChild(h);
       });
       layer.appendChild(wrap);
