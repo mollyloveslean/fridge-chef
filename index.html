@@ -2288,7 +2288,11 @@ const SLEVELS = [
     <linearGradient id='g-chili' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#ff7a6a'/><stop offset='.5' stop-color='#d90f0f'/><stop offset='1' stop-color='#7a0000'/></linearGradient>
     <radialGradient id='g-gold' cx='.4' cy='.35' r='.8'><stop offset='0' stop-color='#fff6b0'/><stop offset='.5' stop-color='#ffc800'/><stop offset='1' stop-color='#c98a00'/></radialGradient>
     <linearGradient id='g-ice' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#e8f9ff' stop-opacity='.95'/><stop offset='1' stop-color='#5fb4ec' stop-opacity='.75'/></linearGradient>
-    <radialGradient id='g-pump' cx='.4' cy='.3' r='.85'><stop offset='0' stop-color='#ffc36b'/><stop offset='.55' stop-color='#ff7a00'/><stop offset='1' stop-color='#b24800'/></radialGradient>`;
+    <radialGradient id='g-pump' cx='.4' cy='.3' r='.85'><stop offset='0' stop-color='#ffc36b'/><stop offset='.55' stop-color='#ff7a00'/><stop offset='1' stop-color='#b24800'/></radialGradient>
+    <radialGradient id='g-gloss' cx='.24' cy='.18' r='.82'><stop offset='0' stop-color='#fff' stop-opacity='.72'/><stop offset='.22' stop-color='#fff' stop-opacity='.22'/><stop offset='.58' stop-color='#fff' stop-opacity='0'/></radialGradient>
+    <linearGradient id='g-specular' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#fff' stop-opacity='.78'/><stop offset='.35' stop-color='#fff' stop-opacity='.16'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></linearGradient>
+    <filter id='g-produce-shadow' x='-35%' y='-35%' width='170%' height='190%'><feGaussianBlur in='SourceAlpha' stdDeviation='2.4' result='blur'/><feOffset in='blur' dx='1.5' dy='3' result='offset'/><feComponentTransfer in='offset' result='shadow'><feFuncA type='linear' slope='.34'/></feComponentTransfer><feMerge><feMergeNode in='shadow'/><feMergeNode in='SourceGraphic'/></feMerge></filter>
+    <pattern id='g-fine-grain' width='7' height='7' patternUnits='userSpaceOnUse'><circle cx='1.5' cy='2' r='.55' fill='#fff' opacity='.22'/><circle cx='5' cy='5' r='.45' fill='#24120a' opacity='.12'/></pattern>`;
 
   // svg = the whole veggie. flesh = the color you see on the cut. seed = optional seeds on the cut. juice = the color of the splashes.
   const ART = {
@@ -2317,8 +2321,17 @@ const SLEVELS = [
     mushroom: '<path d="M42 48h16l8 42c0 6-32 6-32 0z" fill="url(#g-mstem)" stroke="#9d7654" stroke-width="1.7"/><path d="M13 54C12 30 29 12 50 12s38 18 37 42c0 8-15 13-37 13S13 62 13 54z" fill="url(#g-mush)" stroke="#8b664b" stroke-width="2"/><path d="M17 55c12 13 54 13 66 0" fill="none" stroke="#8f5f3d" stroke-width="3"/><path d="M24 52l17 13M33 53l12 13M44 54l5 12M56 54l-5 12M67 53L55 65M76 52L59 65" fill="none" stroke="#a87955" stroke-width="1.7"/><path d="M26 37c6-12 17-17 29-17" fill="none" stroke="rgba(255,255,255,.72)" stroke-width="5" stroke-linecap="round"/><g fill="#b38b69" opacity=".72"><ellipse cx="30" cy="43" rx="2.2" ry="1.5"/><ellipse cx="44" cy="31" rx="2" ry="1.5"/><ellipse cx="62" cy="34" rx="2.3" ry="1.7"/><ellipse cx="73" cy="46" rx="2" ry="1.5"/><ellipse cx="51" cy="44" rx="1.6" ry="1.2"/></g><path d="M42 72c5 2 11 2 16 0M43 81c4 2 10 2 14 0" fill="none" stroke="rgba(255,255,255,.48)" stroke-width="1.8"/>',
     onion: '<path d="M50 13C38 26 16 37 15 59c-1 21 14 34 35 34s36-13 35-34C84 37 62 26 50 13z" fill="url(#g-onion)" stroke="#92609a" stroke-width="1.8"/><path d="M50 17C39 35 37 69 50 91M50 17c11 18 13 52 0 74M34 29c-11 21-10 46 2 58M66 29c11 21 10 46-2 58" fill="none" stroke="rgba(135,65,133,.55)" stroke-width="2.1"/><path d="M24 50c8-10 16-15 26-18M76 50C68 40 60 35 50 32" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2"/><path d="M50 15c-5-8-4-13 2-16M45 19c-8-6-13-8-16-6" fill="none" stroke="#b89a68" stroke-width="4" stroke-linecap="round"/><path d="M40 91c3 6 7 8 10 8s7-2 10-8" fill="none" stroke="#d2bd91" stroke-width="3"/><path d="M21 67c4 13 15 21 29 22M79 67c-4 13-15 21-29 22" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2"/>'
   };
-  const DETAIL = {};
-  Object.keys(PREMIUM_ART).forEach(key => { ART[key].svg = PREMIUM_ART[key]; DETAIL[key] = ''; });
+  const DETAIL = {
+    tomato: '<path d="M24 45c3-12 13-20 25-21 8-1 15 2 20 7-10-4-20-3-28 3-7 5-11 12-13 21z" fill="url(#g-gloss)" opacity=".95"/><path d="M22 51c-2 12 2 23 10 31" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="5" stroke-linecap="round"/><path d="M28 42c7-10 17-15 27-15" fill="none" stroke="#fff" stroke-opacity=".48" stroke-width="2" stroke-linecap="round"/><rect x="15" y="18" width="70" height="70" fill="url(#g-fine-grain)" opacity=".34"/>',
+    carrot: '<path d="M38 29c-5 17-2 38 4 55" fill="none" stroke="#fff4d2" stroke-opacity=".72" stroke-width="4" stroke-linecap="round"/><path d="M57 27c5 15 1 39-5 58" fill="none" stroke="#8d3708" stroke-opacity=".28" stroke-width="2.4" stroke-linecap="round"/><path d="M36 39c8 4 18 4 27 0M39 55c6 3 14 3 21 0M42 70c5 2 10 2 15 0" fill="none" stroke="#ffd18a" stroke-opacity=".58" stroke-width="1.3"/>',
+    broccoli: '<g fill="#d9ffb4" opacity=".72"><circle cx="34" cy="27" r="2.2"/><circle cx="49" cy="18" r="2.4"/><circle cx="65" cy="27" r="2"/><circle cx="22" cy="44" r="1.8"/><circle cx="42" cy="42" r="2"/><circle cx="60" cy="43" r="2.2"/><circle cx="75" cy="48" r="1.8"/></g><g fill="none" stroke="#e6ffc9" stroke-opacity=".42" stroke-width="1.3"><path d="M28 39l8-10 6-2M46 34l5-13M62 35l7-8M37 54l8-8 7 1"/></g>',
+    corn: '<path d="M38 24c-5 20-3 42 2 59" fill="none" stroke="#fff8c5" stroke-opacity=".76" stroke-width="3.4" stroke-linecap="round"/><path d="M60 23c5 19 3 43-2 60" fill="none" stroke="#a66a08" stroke-opacity=".3" stroke-width="2.4" stroke-linecap="round"/><g fill="#fff7c4" opacity=".6"><circle cx="43" cy="31" r="1.5"/><circle cx="55" cy="43" r="1.4"/><circle cx="40" cy="57" r="1.3"/><circle cx="56" cy="69" r="1.4"/></g>',
+    eggplant: '<path d="M43 37c-9 15-10 31-3 45" fill="none" stroke="#f6e9ff" stroke-opacity=".8" stroke-width="6" stroke-linecap="round"/><path d="M49 31c-5 9-7 18-7 27" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width="2.3" stroke-linecap="round"/><path d="M70 39c7 14 5 28-1 39" fill="none" stroke="#190a2d" stroke-opacity=".34" stroke-width="3" stroke-linecap="round"/>',
+    cucumber: '<path d="M40 16c-5 20-4 49 0 68" fill="none" stroke="#eaffc0" stroke-opacity=".76" stroke-width="4" stroke-linecap="round"/><path d="M58 17c4 18 3 48-1 67" fill="none" stroke="#164b20" stroke-opacity=".34" stroke-width="2.4" stroke-linecap="round"/><g fill="#eaffb4" opacity=".78"><circle cx="43" cy="27" r="1.2"/><circle cx="55" cy="39" r="1.1"/><circle cx="42" cy="53" r="1.3"/><circle cx="55" cy="68" r="1.2"/><circle cx="45" cy="81" r="1"/></g>',
+    mushroom: '<path d="M22 48c5-17 17-27 31-29 9-1 17 2 23 9-13-6-26-4-36 4-7 5-12 11-15 19z" fill="url(#g-gloss)" opacity=".95"/><path d="M25 39c8-14 20-20 33-19" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4.5" stroke-linecap="round"/><path d="M39 70c5 3 17 3 22 0" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>',
+    onion: '<path d="M28 49c5-13 14-21 22-26" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4.2" stroke-linecap="round"/><path d="M34 32c-8 17-8 39 1 54M66 32c8 17 8 39-1 54" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2.2"/><path d="M42 25c3-4 6-7 8-10" fill="none" stroke="#fff" stroke-opacity=".58" stroke-width="2" stroke-linecap="round"/>'
+  };
+  Object.keys(PREMIUM_ART).forEach(key => { ART[key].svg = PREMIUM_ART[key]; DETAIL[key] = DETAIL[key] || ''; });
 
   // The exposed cut face is a real cross-section, not a flat stripe.
   const CUT_ART = {
@@ -2345,14 +2358,14 @@ const SLEVELS = [
     document.body.appendChild(s);
   }
   const PREMIUM_KEYS = new Set(Object.keys(PREMIUM_ART));
-  const whole = key => '<svg viewBox="0 0 100 100" role="img" aria-label="' + key + '">' + ART[key].svg + (DETAIL[key] || '') + '</svg>';
+  const whole = key => '<svg viewBox="0 0 100 100" role="img" aria-label="' + key + '"><g filter="url(#g-produce-shadow)">' + ART[key].svg + (DETAIL[key] || '') + '</g></svg>';
   let cutSvgId = 0;
   function half(key, side) {
     const v = ART[key], uid = ++cutSvgId;
     const left = side === 'l';
     const clip = 'cut-clip-' + uid;
     const fallback = '<path d="M50 12v76" stroke="' + (v.flesh || '#fff') + '" stroke-width="7"/>';
-    return '<svg viewBox="0 0 100 100"><defs><clipPath id="' + clip + '"><rect x="' + (left ? 0 : 50) + '" y="0" width="50" height="100"/></clipPath></defs><g clip-path="url(#' + clip + ')">' + v.svg + (DETAIL[key] || '') + (CUT_ART[key] || fallback) + '</g></svg>';
+    return '<svg viewBox="0 0 100 100"><defs><clipPath id="' + clip + '"><rect x="' + (left ? 0 : 50) + '" y="0" width="50" height="100"/></clipPath></defs><g filter="url(#g-produce-shadow)" clip-path="url(#' + clip + ')">' + v.svg + (DETAIL[key] || '') + (CUT_ART[key] || fallback) + '</g></svg>';
   }
   const juice = key => (ART[key] && ART[key].juice) || '#ffffff';
 
