@@ -1,5 +1,5 @@
 /* Fridge Chef app shell. AI requests and account data always require a connection. */
-const CACHE_NAME = 'fridge-chef-shell-v3';
+const CACHE_NAME = 'fridge-chef-shell-v4';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
