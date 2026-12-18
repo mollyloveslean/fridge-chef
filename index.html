@@ -3154,7 +3154,8 @@ const SLEVELS = [
   }
 
   function recordDeletion(type, key, deletedAt = new Date().toISOString()) {
-    if (key) writeTombstones(mergeTombstones(deletedItems(), [{ type, key, deleted_at: deletedAt }]));
+    if (!key) return false;
+    return writeTombstones(mergeTombstones(deletedItems(), [{ type, key, deleted_at: deletedAt }]));
   }
 
   function clearTombstone(type, key) {
@@ -3417,10 +3418,10 @@ const SLEVELS = [
     if (!dish || !dish.name) { setStatus('Finish a recipe first, then save it here.'); return; }
     const copy = dishCopy(dish);
     copy.saved_at = new Date().toISOString();
-    clearTombstone('cookbook', recipeKey(copy));
     const list = cookbook().filter(item => recipeKey(item) !== recipeKey(copy));
     list.unshift(copy);
     if (!writeArray(COOKBOOK_KEY, list.slice(0, 100))) return;
+    clearTombstone('cookbook', recipeKey(copy));
     setStatus('Saved! You can find this dish in My cookbook.');
     updateCounts();
     renderCookbook();
@@ -3433,6 +3434,7 @@ const SLEVELS = [
     }
     const list = shopping();
     const existing = new Set(list.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
+    const keysToRestore = [];
     let added = 0;
     dish.ingredients.forEach(raw => {
       const source = typeof raw === 'string' ? { name: raw, amount: '', unit: '' } : (raw || {});
@@ -3442,7 +3444,7 @@ const SLEVELS = [
       const unit = String(source.unit || '').trim();
       const key = [normalize(name), amount, normalize(unit)].join('|');
       if (existing.has(key)) return;
-      clearTombstone('shopping', key);
+      keysToRestore.push(key);
       existing.add(key);
       list.push({
         id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
@@ -3454,6 +3456,7 @@ const SLEVELS = [
     if (!added) setStatus('Those ingredients are already on your shopping list.');
     else setStatus(added + (added === 1 ? ' ingredient added' : ' ingredients added') + ' to your shopping list.');
     if (writeArray(SHOPPING_KEY, list)) {
+      keysToRestore.forEach(key => clearTombstone('shopping', key));
       updateCounts();
       renderShopping();
     }
@@ -3504,7 +3507,7 @@ const SLEVELS = [
       const remove = document.createElement('button'); remove.className = 'btn secondary'; remove.type = 'button'; remove.textContent = 'Remove';
       remove.addEventListener('click', () => {
         const key = recipeKey(dish);
-        recordDeletion('cookbook', key);
+        if (!recordDeletion('cookbook', key)) return;
         const next = cookbook().filter(item => recipeKey(item) !== key);
         if (writeArray(COOKBOOK_KEY, next)) { renderCookbook(); updateCounts(); }
       });
@@ -3540,7 +3543,7 @@ const SLEVELS = [
       const amount = document.createElement('span'); amount.className = 'shopping-amount'; amount.textContent = [item.amount, item.unit].filter(Boolean).join(' ');
       const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
       remove.addEventListener('click', () => {
-        recordDeletion('shopping', shoppingItemKey(item));
+        if (!recordDeletion('shopping', shoppingItemKey(item))) return;
         if (writeArray(SHOPPING_KEY, shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); }
       });
       row.append(check, name, amount, remove);
@@ -3578,12 +3581,16 @@ const SLEVELS = [
     if (list.some(item => normalize(item.name) === normalize(name) && !item.amount)) {
       input.value = ''; setStatus('That item is already on your list.'); return;
     }
-    clearTombstone('shopping', [normalize(name), '', ''].join('|'));
     list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-    if (writeArray(SHOPPING_KEY, list)) { input.value = ''; renderShopping(); updateCounts(); }
+    if (writeArray(SHOPPING_KEY, list)) {
+      clearTombstone('shopping', [normalize(name), '', ''].join('|'));
+      input.value = ''; renderShopping(); updateCounts();
+    }
   });
   byId('clear-shopping-done')?.addEventListener('click', () => {
-    shopping().filter(item => item.checked).forEach(item => recordDeletion('shopping', shoppingItemKey(item)));
+    const checked = shopping().filter(item => item.checked);
+    const tombstones = checked.map(item => ({ type: 'shopping', key: shoppingItemKey(item), deleted_at: new Date().toISOString() }));
+    if (tombstones.length && !writeTombstones(mergeTombstones(deletedItems(), tombstones))) return;
     if (writeArray(SHOPPING_KEY, shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); }
   });
   byId('save-finish-recipe')?.addEventListener('click', () => saveRecipe(typeof currentDish !== 'undefined' ? currentDish : null));
