@@ -3364,15 +3364,9 @@ const SLEVELS = [
     applyingCloudData = false;
     if (!cookbookSaved || !shoppingSaved || !deletionsSaved || userId !== cloudUserId) return;
 
-    const { error: saveError } = await client.from('smart_kitchen_data').upsert({
-      user_id: userId,
-      cookbook: mergedCookbook,
-      shopping_list: mergedShopping,
-      deleted_items: mergedDeletions,
-      updated_at: new Date().toISOString()
-    }, { onConflict: 'user_id' });
+    const saved = await saveCloudData();
     if (userId !== cloudUserId) return;
-    if (saveError) {
+    if (!saved) {
       syncMessage('Cloud refresh could not be saved. Your device copy is unchanged.');
       return;
     }
