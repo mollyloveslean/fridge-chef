@@ -11,7 +11,10 @@ from google.genai import types
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024  # 8 MB upload limit
 
-client = genai.Client(api_key=os.environ['GEMINI_API_KEY'])
+# The web app can run without Gemini so preview environments can test the UI,
+# Smart Kitchen and games without receiving the production AI secret.
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '').strip()
+client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 # Models in the order they are tried. The biggest free daily limits come first.
 # Check each name in AI Studio and fix it here if it is not exactly right.
@@ -175,6 +178,8 @@ def is_wrong_model(text):
 
 
 def ask_ai(image_bytes, mime, prompt):
+    if client is None:
+        raise RuntimeError('AI photo analysis is disabled on this preview. Configure GEMINI_API_KEY to enable it.')
     # Tries each model in order. Busy: wait and retry once. Out of requests: skip it for today.
     last_error = None
     for model in MODELS:
@@ -257,6 +262,9 @@ def too_big(error):
 
 @app.post('/analyze')
 def analyze():
+    if client is None:
+        return jsonify({'error': 'AI photo analysis is disabled on this preview. The rest of the app is available for testing.'}), 503
+
     photo = request.files.get('photo')
     if photo is None:
         return jsonify({'error': 'No photo received.'}), 400
