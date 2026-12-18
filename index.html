@@ -491,6 +491,45 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .prefs-dialog .nav-row .btn{padding:12px 16px;font-size:.9rem}
 @media(max-width:600px){.prefs-card{align-items:flex-start;flex-direction:column;padding:18px}.prefs-card .btn{width:100%}.prefs-options,.prefs-options.allergens{grid-template-columns:repeat(2,minmax(0,1fr))}.prefs-dialog{padding:20px 16px}.prefs-dialog .nav-row{display:grid;grid-template-columns:1fr 1fr}.prefs-dialog .nav-row #prefs-save{grid-column:1/-1;grid-row:1}}
 
+
+/* ===== Smart Kitchen: cookbook and shopping list ===== */
+.smart-entry{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:26px 0 34px;padding:22px 24px}
+.smart-entry h3{font-size:1.35rem;margin:0 0 5px}
+.smart-entry p{color:var(--muted);margin:0;line-height:1.5}
+.smart-entry-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.smart-count{display:inline-flex;align-items:center;justify-content:center;min-width:25px;height:25px;padding:0 7px;border-radius:99px;background:rgba(255,159,28,.18);color:var(--accent-dark);font-size:.78rem;font-weight:800}
+.smart-tabs{display:flex;gap:10px;margin:20px 0}
+.smart-tab{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:14px;padding:12px 18px;font:700 .95rem var(--font-body);cursor:pointer;box-shadow:var(--shadow)}
+.smart-tab.active{background:linear-gradient(145deg,var(--accent2),var(--accent));border-color:transparent;color:white}
+.smart-toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:16px 0}
+.smart-search,.smart-add-input{width:100%;min-width:0;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:500 .95rem var(--font-body)}
+.smart-search{max-width:360px}
+.smart-add-form{display:flex;gap:10px;margin:18px 0}
+.smart-add-form .smart-add-input{flex:1}
+.smart-recipe{display:grid;grid-template-columns:130px 1fr;gap:16px;align-items:center;background:var(--card);border-radius:18px;padding:12px;margin:14px 0;box-shadow:var(--shadow)}
+.smart-recipe .photo{height:104px;aspect-ratio:auto;border-radius:13px;font-size:2.3rem}
+.smart-recipe h3{font-size:1.12rem;margin-bottom:7px}
+.smart-recipe-meta{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.smart-recipe-actions{display:flex;gap:8px;flex-wrap:wrap}
+.smart-recipe-actions .btn{padding:9px 13px;font-size:.82rem}
+.smart-empty{padding:34px 20px;text-align:center;background:var(--card);border:1px dashed var(--line);border-radius:18px;color:var(--muted)}
+.smart-empty b{display:block;color:var(--ink);font:700 1.2rem var(--font-head);margin-bottom:5px}
+.shopping-list{display:grid;gap:9px;margin:18px 0}
+.shopping-item{display:flex;align-items:center;gap:12px;padding:13px 14px;background:var(--card);border-radius:14px;box-shadow:var(--shadow)}
+.shopping-item input{width:20px;height:20px;accent-color:var(--accent);flex:0 0 auto}
+.shopping-item .shopping-name{flex:1;min-width:0;line-height:1.35}
+.shopping-item .shopping-name b{display:block;overflow-wrap:anywhere}
+.shopping-item .shopping-name small{display:block;color:var(--muted);font-size:.76rem;margin-top:3px}
+.shopping-item .shopping-amount{font-weight:800;color:var(--accent-dark);font-size:.88rem;white-space:nowrap}
+.shopping-item.done .shopping-name{text-decoration:line-through;color:var(--muted)}
+.shopping-remove{border:0;background:none;color:var(--muted);font-size:1.15rem;padding:7px;cursor:pointer;border-radius:8px}
+.shopping-remove:hover{background:var(--bg1);color:#c0182f}
+.smart-safety-note{font-size:.78rem;color:var(--muted);line-height:1.5;margin-top:16px}
+.smart-finish-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.smart-finish-actions .btn{flex:1 1 190px}
+.smart-action-status{font-size:.85rem;color:var(--muted);margin-top:8px;min-height:1.3em}
+@media(max-width:700px){.smart-entry{align-items:flex-start;flex-direction:column;padding:19px}.smart-entry-actions{width:100%}.smart-entry-actions .btn{flex:1}.smart-recipe{grid-template-columns:94px 1fr;gap:11px}.smart-recipe .photo{height:94px}.smart-recipe-actions .btn{flex:1}.smart-toolbar{align-items:stretch}.smart-search{max-width:none}.smart-add-form{flex-direction:column}.smart-add-form .btn{width:100%}.smart-tabs{display:grid;grid-template-columns:1fr 1fr}.smart-tab{padding:12px 8px}}
+
 </style>
 </head>
 <body>
@@ -551,6 +590,18 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <h2 class='sec-title'>Cook it again</h2>
       <div class='grid' id='recent'></div>
     </div>
+
+    <section class='panel smart-entry' aria-label='Smart Kitchen'>
+      <div>
+        <span class='label'>Your kitchen, organized</span>
+        <h3>Smart Kitchen</h3>
+        <p>Keep your favourite recipes and turn their ingredients into a simple shopping list.</p>
+      </div>
+      <div class='smart-entry-actions'>
+        <button class='btn small' type='button' data-go='smart-kitchen'>Open Smart Kitchen</button>
+        <span class='muted' style='font-size:.8rem'><b id='home-cookbook-count'>0</b> saved &middot; <b id='home-shopping-count'>0</b> to buy</span>
+      </div>
+    </section>
   </section>
 
   <!-- Loading -->
@@ -598,6 +649,32 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
     </div>
   </section>
 
+  <!-- Smart Kitchen -->
+  <section id='smart-kitchen' class='screen'>
+    <div class='page-head'>
+      <div><h2 class='page-title'>Smart Kitchen</h2><p class='muted'>Your saved recipes and everything you need to shop for.</p></div>
+      <button class='btn secondary' type='button' data-go='home'>&larr; Back to cooking</button>
+    </div>
+    <div class='grid' style='grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 18px'>
+      <div class='panel'><span class='label'>My cookbook</span><h3 id='smart-cookbook-total' style='font-size:1.8rem'>0 recipes</h3></div>
+      <div class='panel'><span class='label'>Shopping list</span><h3 id='smart-shopping-total' style='font-size:1.8rem'>0 items</h3></div>
+    </div>
+    <div class='smart-tabs' role='tablist' aria-label='Smart Kitchen sections'>
+      <button class='smart-tab active' type='button' data-smart-tab='cookbook' role='tab' aria-selected='true'>&#128218; My cookbook</button>
+      <button class='smart-tab' type='button' data-smart-tab='shopping' role='tab' aria-selected='false'>&#128722; Shopping list</button>
+    </div>
+    <section id='smart-cookbook-panel'>
+      <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Saved on this device only.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
+      <div id='cookbook-list'></div>
+    </section>
+    <section id='smart-shopping-panel' hidden>
+      <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. This list stays on this device.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
+      <form class='smart-add-form' id='shopping-add-form'><input class='smart-add-input' id='shopping-custom-input' maxlength='90' placeholder='Add an item, e.g. olive oil' aria-label='New shopping item'><button class='btn' type='submit'>Add item</button></form>
+      <div id='shopping-list' class='shopping-list'></div>
+      <p class='smart-safety-note'>Ingredient amounts are suggestions from the recipe. Check package labels and quantities when shopping, especially for ingredients you need to avoid.</p>
+    </section>
+  </section>
+
   <!-- Finish -->
   <section id='finish' class='screen'>
     <div class='finish-grid'>
@@ -612,6 +689,11 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
           <button class='btn secondary' data-back><span id='finish-back-text'>Back to dishes</span></button>
           <button class='btn' data-go='home'>Cook something else</button>
         </div>
+        <div class='smart-finish-actions'>
+          <button class='btn secondary' id='save-finish-recipe' type='button'>&#9825; Save to cookbook</button>
+          <button class='btn secondary' id='add-finish-shopping' type='button'>&#128722; Add ingredients to shopping list</button>
+        </div>
+        <p class='smart-action-status' id='smart-finish-status' aria-live='polite'></p>
       </div>
     </div>
   </section>
@@ -2891,7 +2973,7 @@ const SLEVELS = [
   }
 
   // Light up the tab of the page you are on
-  const screenToTab = { home: 'cook', loading: 'cook', results: 'cook', cook: 'cook', finish: 'cook', games: 'play', game: 'play', community: 'friends', friend: 'friends', auth: 'me', 'profile-edit': 'me' };
+  const screenToTab = { home: 'cook', loading: 'cook', results: 'cook', cook: 'cook', finish: 'cook', 'smart-kitchen': 'cook', games: 'play', game: 'play', community: 'friends', friend: 'friends', auth: 'me', 'profile-edit': 'me' };
   const mark = () => {
     const s = document.querySelector('.screen.active');
     if (!s || s.id !== 'friend') pending = null;
@@ -2999,6 +3081,232 @@ const SLEVELS = [
   }
 })();
 </script>
+
+<script>
+// ===== Smart Kitchen: device-local cookbook and shopping list =====
+(() => {
+  'use strict';
+  const COOKBOOK_KEY = 'fridgechef_cookbook_v1';
+  const SHOPPING_KEY = 'fridgechef_shopping_list_v1';
+  const byId = id => document.getElementById(id);
+  let activePanel = 'cookbook';
+
+  const readArray = key => {
+    try {
+      const value = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(value) ? value : [];
+    } catch (error) { return []; }
+  };
+  const writeArray = (key, value) => {
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    catch (error) { setStatus('Storage is full or unavailable. Remove some saved items and try again.'); return false; }
+  };
+  const cookbook = () => readArray(COOKBOOK_KEY);
+  const shopping = () => readArray(SHOPPING_KEY);
+  const normalize = value => String(value || '').trim().toLocaleLowerCase();
+  const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+  function setStatus(message) {
+    const el = byId('smart-finish-status');
+    if (el) el.textContent = message || '';
+  }
+  function dishCopy(dish) {
+    const copy = JSON.parse(JSON.stringify(dish || {}));
+    delete copy._photo;
+    delete copy._imagePromise;
+    return copy;
+  }
+  function recipeKey(dish) { return normalize(dish && dish.name); }
+  function isSaved(dish) { return !!dish && cookbook().some(item => recipeKey(item) === recipeKey(dish)); }
+
+  function updateCounts() {
+    const recipes = cookbook().length;
+    const items = shopping().filter(item => !item.checked).length;
+    if (byId('home-cookbook-count')) byId('home-cookbook-count').textContent = recipes;
+    if (byId('home-shopping-count')) byId('home-shopping-count').textContent = items;
+    if (byId('smart-cookbook-total')) byId('smart-cookbook-total').textContent = recipes + (recipes === 1 ? ' recipe' : ' recipes');
+    if (byId('smart-shopping-total')) byId('smart-shopping-total').textContent = items + (items === 1 ? ' item' : ' items');
+    const saveButton = byId('save-finish-recipe');
+    if (saveButton && typeof currentDish !== 'undefined' && currentDish) saveButton.textContent = isSaved(currentDish) ? '✓ Saved to cookbook' : '♡ Save to cookbook';
+  }
+
+  function saveRecipe(dish) {
+    if (!dish || !dish.name) { setStatus('Finish a recipe first, then save it here.'); return; }
+    const copy = dishCopy(dish);
+    copy.saved_at = new Date().toISOString();
+    const list = cookbook().filter(item => recipeKey(item) !== recipeKey(copy));
+    list.unshift(copy);
+    if (!writeArray(COOKBOOK_KEY, list.slice(0, 100))) return;
+    setStatus('Saved! You can find this dish in My cookbook.');
+    updateCounts();
+    renderCookbook();
+  }
+
+  function addIngredients(dish) {
+    if (!dish || !Array.isArray(dish.ingredients) || !dish.ingredients.length) {
+      setStatus('This recipe has no ingredient amounts to add. Try a newly generated recipe.');
+      return;
+    }
+    const list = shopping();
+    const existing = new Set(list.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
+    let added = 0;
+    dish.ingredients.forEach(raw => {
+      const source = typeof raw === 'string' ? { name: raw, amount: '', unit: '' } : (raw || {});
+      const name = String(source.name || '').trim();
+      if (!name) return;
+      const amount = source.amount == null ? '' : String(source.amount);
+      const unit = String(source.unit || '').trim();
+      const key = [normalize(name), amount, normalize(unit)].join('|');
+      if (existing.has(key)) return;
+      existing.add(key);
+      list.push({
+        id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
+        name, amount, unit, source: String(dish.name || 'Recipe'), checked: false,
+        added_at: new Date().toISOString()
+      });
+      added++;
+    });
+    if (!added) setStatus('Those ingredients are already on your shopping list.');
+    else setStatus(added + (added === 1 ? ' ingredient added' : ' ingredients added') + ' to your shopping list.');
+    if (writeArray(SHOPPING_KEY, list)) {
+      updateCounts();
+      renderShopping();
+    }
+  }
+
+  function emptyState(title, detail) {
+    const box = document.createElement('div');
+    box.className = 'smart-empty';
+    const b = document.createElement('b'); b.textContent = title;
+    const p = document.createElement('span'); p.textContent = detail;
+    box.append(b, p);
+    return box;
+  }
+
+  function renderCookbook() {
+    const box = byId('cookbook-list');
+    if (!box) return;
+    box.innerHTML = '';
+    const query = normalize(byId('cookbook-search')?.value);
+    const list = cookbook().filter(item => !query || normalize(item.name).includes(query));
+    if (!list.length) {
+      box.appendChild(emptyState(query ? 'No matching recipes' : 'Your cookbook is waiting', query ? 'Try another search.' : 'Finish a recipe and tap “Save to cookbook” to keep it here.'));
+      return;
+    }
+    list.forEach((dish, index) => {
+      const row = document.createElement('article');
+      row.className = 'smart-recipe';
+      const photo = document.createElement('div'); photo.className = 'photo';
+      photo.textContent = dish.emoji || '🍽️';
+      const body = document.createElement('div');
+      const title = document.createElement('h3'); title.textContent = dish.name || 'Saved recipe';
+      const meta = document.createElement('div'); meta.className = 'smart-recipe-meta';
+      const bits = [];
+      if (dish.time_minutes) bits.push(dish.time_minutes + ' min');
+      if (dish.difficulty) bits.push(dish.difficulty);
+      if (dish.calories) bits.push(dish.calories + ' kcal');
+      bits.forEach(label => { const span = document.createElement('span'); span.className = 'badge'; span.textContent = label; meta.appendChild(span); });
+      const actions = document.createElement('div'); actions.className = 'smart-recipe-actions';
+      const cook = document.createElement('button'); cook.className = 'btn'; cook.type = 'button'; cook.textContent = 'Cook again';
+      cook.addEventListener('click', () => {
+        if (typeof window.startCooking === 'function') {
+          window.startCooking(dish, 'smart-kitchen');
+          const backText = byId('back-text'); if (backText) backText.textContent = 'Back to Smart Kitchen';
+        } else setStatus('The cooking screen could not be opened. Reload the app and try again.');
+      });
+      const add = document.createElement('button'); add.className = 'btn secondary'; add.type = 'button'; add.textContent = 'Add ingredients';
+      add.addEventListener('click', () => addIngredients(dish));
+      const remove = document.createElement('button'); remove.className = 'btn secondary'; remove.type = 'button'; remove.textContent = 'Remove';
+      remove.addEventListener('click', () => {
+        const next = cookbook().filter(item => recipeKey(item) !== recipeKey(dish));
+        if (writeArray(COOKBOOK_KEY, next)) { renderCookbook(); updateCounts(); }
+      });
+      actions.append(cook, add, remove);
+      body.append(title, meta, actions);
+      row.append(photo, body);
+      box.appendChild(row);
+    });
+  }
+
+  function renderShopping() {
+    const box = byId('shopping-list');
+    if (!box) return;
+    box.innerHTML = '';
+    const list = shopping();
+    if (!list.length) {
+      box.appendChild(emptyState('Your list is empty', 'Add ingredients from a saved recipe or type an item above.'));
+      return;
+    }
+    list.forEach(item => {
+      const row = document.createElement('div');
+      row.className = 'shopping-item' + (item.checked ? ' done' : '');
+      const check = document.createElement('input'); check.type = 'checkbox'; check.checked = !!item.checked;
+      check.setAttribute('aria-label', 'Mark ' + item.name + ' as purchased');
+      check.addEventListener('change', () => {
+        const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked: check.checked } : entry);
+        if (writeArray(SHOPPING_KEY, updated)) { renderShopping(); updateCounts(); }
+      });
+      const name = document.createElement('span'); name.className = 'shopping-name';
+      const strong = document.createElement('b'); strong.textContent = item.name;
+      const source = document.createElement('small'); source.textContent = item.source ? 'From ' + item.source : 'Added manually';
+      name.append(strong, source);
+      const amount = document.createElement('span'); amount.className = 'shopping-amount'; amount.textContent = [item.amount, item.unit].filter(Boolean).join(' ');
+      const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
+      remove.addEventListener('click', () => {
+        if (writeArray(SHOPPING_KEY, shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); }
+      });
+      row.append(check, name, amount, remove);
+      box.appendChild(row);
+    });
+  }
+
+  function renderSmartKitchen() {
+    updateCounts();
+    renderCookbook();
+    renderShopping();
+    setSmartTab(activePanel);
+  }
+  function setSmartTab(tab) {
+    activePanel = tab === 'shopping' ? 'shopping' : 'cookbook';
+    const cook = byId('smart-cookbook-panel'), shop = byId('smart-shopping-panel');
+    if (cook) cook.hidden = activePanel !== 'cookbook';
+    if (shop) shop.hidden = activePanel !== 'shopping';
+    document.querySelectorAll('[data-smart-tab]').forEach(button => {
+      const on = button.dataset.smartTab === activePanel;
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  document.querySelectorAll('[data-smart-tab]').forEach(button => button.addEventListener('click', () => setSmartTab(button.dataset.smartTab)));
+  document.querySelectorAll('[data-go="smart-kitchen"]').forEach(button => button.addEventListener('click', renderSmartKitchen));
+  byId('cookbook-search')?.addEventListener('input', renderCookbook);
+  byId('shopping-add-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    const input = byId('shopping-custom-input');
+    const name = String(input.value || '').trim();
+    if (!name) return;
+    const list = shopping();
+    if (list.some(item => normalize(item.name) === normalize(name) && !item.amount)) {
+      input.value = ''; setStatus('That item is already on your list.'); return;
+    }
+    list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString() });
+    if (writeArray(SHOPPING_KEY, list)) { input.value = ''; renderShopping(); updateCounts(); }
+  });
+  byId('clear-shopping-done')?.addEventListener('click', () => {
+    if (writeArray(SHOPPING_KEY, shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); }
+  });
+  byId('save-finish-recipe')?.addEventListener('click', () => saveRecipe(typeof currentDish !== 'undefined' ? currentDish : null));
+  byId('add-finish-shopping')?.addEventListener('click', () => addIngredients(typeof currentDish !== 'undefined' ? currentDish : null));
+  byId('smart-finish-status')?.addEventListener('click', () => {});
+  window.addEventListener('storage', event => {
+    if (event.key === COOKBOOK_KEY || event.key === SHOPPING_KEY) { updateCounts(); renderCookbook(); renderShopping(); }
+  });
+
+  updateCounts();
+})();
+</script>
+
 </body>
 
 
