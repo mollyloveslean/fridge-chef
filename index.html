@@ -437,7 +437,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .result .nav-row .btn{flex:1 1 140px}
   /* ===== Realistic veggies ===== */
 .arena .stain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-.it{width:96px;height:96px;margin:-48px 0 0 -48px;font-size:0}
+.it{width:108px;height:108px;margin:-54px 0 0 -54px;font-size:0}
 .it svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 6px 5px rgba(0,0,0,.5))}
 .it.gold svg{filter:drop-shadow(0 0 14px #ffd60a) drop-shadow(0 0 4px #fff)}
 .it.bad svg{filter:drop-shadow(0 0 14px #ff2d2d)}
@@ -445,8 +445,8 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .it.boss{width:124px;height:124px;margin:-62px 0 0 -62px}
 .it.boss svg{filter:drop-shadow(0 0 18px #ff9f1c)}
 .it .hp{right:4px;top:4px}
-.half{left:-48px;top:-48px;width:96px;height:96px;font-size:0}
-.half.big{left:-62px;top:-62px;width:124px;height:124px}
+.half{left:-54px;top:-54px;width:108px;height:108px;font-size:0}
+.half.big{left:-68px;top:-68px;width:136px;height:136px}
 .half.l,.half.r{clip-path:none;animation:ahalf .85s cubic-bezier(.3,.5,.7,1) forwards}
 .half .spin{display:block;width:100%;height:100%;transform:rotate(var(--cut,0rad))}
 .half svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 4px 4px rgba(0,0,0,.4))}
@@ -2035,7 +2035,13 @@ const SLEVELS = [
     $('g-time').textContent = '30';
     $('g-bar').style.width = '100%';
     const seed = duel ? duel.seed : Math.floor(Math.random() * 2e9);
-       countdown(() => { run = (window.ChopEngine ? window.ChopEngine.play : playChop)(seed, score => finish(duel, score)); });
+    const beginRound = () => countdown(() => {
+      run = (window.ChopEngine ? window.ChopEngine.play : playChop)(seed, score => finish(duel, score));
+    });
+    if (ART.ready && typeof ART.ready.then === 'function') {
+      $('arena').innerHTML = '<div class="g-overlay">Preparing premium vegetables…</div>';
+      ART.ready.then(beginRound);
+    } else beginRound();
   }
 
   // ---------- after the 30 seconds ----------
@@ -2358,18 +2364,55 @@ const SLEVELS = [
     document.body.appendChild(s);
   }
   const PREMIUM_KEYS = new Set(Object.keys(PREMIUM_ART));
-  const whole = key => '<svg viewBox="0 0 100 100" role="img" aria-label="' + key + '"><g filter="url(#g-produce-shadow)">' + ART[key].svg + (DETAIL[key] || '') + '</g></svg>';
+  // High-detail raster sprites supply the glossy 3D surface; the SVG art remains as a safe fallback.
+  const SPRITE_TEXT_URL = '/static/veggies/veggie-atlas.b64';
+  const SPRITE_MAP = {
+    tomato: [0, 0], carrot: [1, 0], broccoli: [2, 0], corn: [3, 0],
+    eggplant: [0, 1], cucumber: [1, 1], mushroom: [2, 1], onion: [3, 1]
+  };
+  let spriteHref = '';
+  const SPRITE_READY = fetch(SPRITE_TEXT_URL, { cache: 'force-cache' })
+    .then(response => {
+      if (!response.ok) throw new Error('Sprite atlas request failed: ' + response.status);
+      return response.text();
+    })
+    .then(encoded => {
+      const data = encoded.trim();
+      if (!data.startsWith('UklGR') || data.length % 4 !== 0) throw new Error('Sprite atlas data is incomplete.');
+      const binary = atob(data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      spriteHref = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+      return true;
+    })
+    .catch(error => {
+      console.warn('Premium vegetable sprites unavailable; using vector artwork.', error);
+      return false;
+    });
+
+  const spriteMarkup = key => {
+    const cell = SPRITE_MAP[key];
+    if (!cell || !spriteHref) return null;
+    const [col, row] = cell;
+    // The 4x2 atlas is scaled to a 400x200 SVG area: each cell maps to one 100x100 viewBox.
+    return '<image href="' + spriteHref + '" x="' + (-col * 100) + '" y="' + (-row * 100) + '" width="400" height="200" preserveAspectRatio="none"/>';
+  };
+  const whole = key => {
+    const body = spriteMarkup(key) || (ART[key].svg + (DETAIL[key] || ''));
+    return '<svg viewBox="0 0 100 100" role="img" aria-label="' + key + '"><g filter="url(#g-produce-shadow)">' + body + '</g></svg>';
+  };
   let cutSvgId = 0;
   function half(key, side) {
     const v = ART[key], uid = ++cutSvgId;
     const left = side === 'l';
     const clip = 'cut-clip-' + uid;
     const fallback = '<path d="M50 12v76" stroke="' + (v.flesh || '#fff') + '" stroke-width="7"/>';
-    return '<svg viewBox="0 0 100 100"><defs><clipPath id="' + clip + '"><rect x="' + (left ? 0 : 50) + '" y="0" width="50" height="100"/></clipPath></defs><g filter="url(#g-produce-shadow)" clip-path="url(#' + clip + ')">' + v.svg + (DETAIL[key] || '') + (CUT_ART[key] || fallback) + '</g></svg>';
+    const base = spriteMarkup(key) || (v.svg + (DETAIL[key] || ''));
+    return '<svg viewBox="0 0 100 100"><defs><clipPath id="' + clip + '"><rect x="' + (left ? 0 : 50) + '" y="0" width="50" height="100"/></clipPath></defs><g filter="url(#g-produce-shadow)" clip-path="url(#' + clip + ')">' + base + (CUT_ART[key] || fallback) + '</g></svg>';
   }
   const juice = key => (ART[key] && ART[key].juice) || '#ffffff';
 
-  window.ChopArt = { install, whole, half, juice };
+  window.ChopArt = { install, whole, half, juice, ready: SPRITE_READY };
 })();
 </script>
  <script>
