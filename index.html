@@ -2038,9 +2038,10 @@ const SLEVELS = [
     const beginRound = () => countdown(() => {
       run = (window.ChopEngine ? window.ChopEngine.play : playChop)(seed, score => finish(duel, score));
     });
-    if (ART.ready && typeof ART.ready.then === 'function') {
+    const artReady = window.ChopArt && window.ChopArt.ready;
+    if (artReady && typeof artReady.then === 'function') {
       $('arena').innerHTML = '<div class="g-overlay">Preparing premium vegetables…</div>';
-      ART.ready.then(beginRound);
+      artReady.then(beginRound);
     } else beginRound();
   }
 
