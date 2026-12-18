@@ -3248,8 +3248,35 @@ const SLEVELS = [
     renderShopping();
   }
 
+  async function refreshCloudData() {
+    if (!cloudReady || !cloudUserId) return;
+    clearTimeout(syncTimer);
+    await saveQueue;
+    await saveCloudData();
+    const client = window.FC && window.FC.sb;
+    const userId = cloudUserId;
+    if (!client || !userId) return;
+    const { data, error } = await client.from('smart_kitchen_data')
+      .select('cookbook, shopping_list').eq('user_id', userId).maybeSingle();
+    if (error || userId !== cloudUserId || !data) return;
+    applyingCloudData = true;
+    const cookbookSaved = writeArray(COOKBOOK_KEY, Array.isArray(data.cookbook) ? data.cookbook : []);
+    const shoppingSaved = writeArray(SHOPPING_KEY, Array.isArray(data.shopping_list) ? data.shopping_list : []);
+    applyingCloudData = false;
+    if (cookbookSaved && shoppingSaved) {
+      updateCounts();
+      renderCookbook();
+      renderShopping();
+      syncMessage('Up to date with your account.');
+    }
+  }
+
   window.addEventListener('fc:session', event => {
     handleCloudSession(event.detail && event.detail.user);
+  });
+  window.addEventListener('focus', refreshCloudData);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshCloudData();
   });
   if (window.FC && window.FC.S && window.FC.S.user) {
     handleCloudSession(window.FC.S.user);
