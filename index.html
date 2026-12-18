@@ -2506,7 +2506,8 @@ const SLEVELS = [
     };
   }
   function makePlan(seed) {
-    const rnd = mulberry32(seed), plan = [], waves = [9, 17, 24.5];
+    // The seeded plan keeps both duel players on exactly the same sequence.
+    const rnd = mulberry32(seed), plan = [], waves = [7, 14, 21, 26];
     const pickGood = () => GOOD[Math.floor(rnd() * GOOD.length)];
     // Every item is thrown up from below and lands somewhere else. Positions are fractions of the board.
     const add = (t0, type, key) => {
@@ -2517,18 +2518,26 @@ const SLEVELS = [
     };
     let t = 0.4, w = 0;
     while (t < 31) {
+      const ramp = Math.min(1, t / 30);
       if (w < waves.length && t >= waves[w]) {
-        const n = 4 + Math.floor(rnd() * 3);
-        for (let k = 0; k < n; k++) { const bad = rnd() < 0.15; add(t + k * 0.13, bad ? 'bad' : 'good', bad ? SPECIAL.bad : pickGood()); }
-        t += 1.4;
+        const n = 5 + Math.floor(rnd() * 3);
+        for (let k = 0; k < n; k++) {
+          const bad = rnd() < 0.16 + ramp * 0.05;
+          add(t + k * 0.11, bad ? 'bad' : 'good', bad ? SPECIAL.bad : pickGood());
+        }
+        t += 1.15;
         w++;
         continue;
       }
       const r = rnd();
+      const danger = 0.13 + ramp * 0.06;
       let type = 'good';
-      if (r < 0.15) type = 'bad'; else if (r < 0.21) type = 'gold'; else if (r < 0.26) type = 'ice'; else if (r < 0.31 && t > 6) type = 'boss';
+      if (r < danger) type = 'bad';
+      else if (r < danger + 0.06) type = 'gold';
+      else if (r < danger + 0.11) type = 'ice';
+      else if (r < danger + 0.16 && t > 6) type = 'boss';
       add(t, type, type === 'good' ? pickGood() : SPECIAL[type]);
-      t += Math.max(0.34, 0.78 - t * 0.014);
+      t += Math.max(0.3, 0.78 - t * 0.014 - ramp * 0.08);
     }
     plan.waves = waves;
     return plan;
