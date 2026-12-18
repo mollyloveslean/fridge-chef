@@ -598,6 +598,12 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .voice-status{width:100%;font-size:.82rem;color:var(--muted);margin:0}
 .voice-controls .btn.voice-active{background:#176b55;color:#fff}
 @media(max-width:560px){.voice-controls{padding:10px}.voice-controls .btn{flex:1 1 100px}}
+
+/* Final mobile-first produce details: stronger bevel and crisp high-contrast edge. */
+#game .arena .it{filter:drop-shadow(0 13px 10px rgba(0,0,0,.56))!important}
+#game .arena .it svg{filter:saturate(1.22) contrast(1.12) drop-shadow(0 3px 3px rgba(0,0,0,.32))!important}
+#game .arena .it::before{inset:6% 9%;background:radial-gradient(ellipse at 25% 14%,rgba(255,255,255,.85),transparent 22%),radial-gradient(ellipse at 78% 82%,rgba(0,0,0,.32),transparent 53%);opacity:.92}
+#game .arena .it::after{inset:7% 10%;border:1.5px solid rgba(255,255,255,.28);box-shadow:inset 3px 4px 10px rgba(255,255,255,.24),inset -5px -8px 13px rgba(0,0,0,.27);opacity:.95}
 </style>
 </head>
 <body>
