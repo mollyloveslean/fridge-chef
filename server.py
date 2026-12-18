@@ -29,6 +29,72 @@ MAX_PER_HOUR = 12   # photos per visitor per hour
 DAILY_LIMIT = 400   # photos for the whole app per day
 ALLOWED_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'}
 
+DIETARY_STYLES = {'none', 'vegetarian', 'vegan', 'pescatarian'}
+ALLERGEN_KEYS = {
+    'peanuts': 'peanuts', 'tree_nuts': 'tree nuts', 'milk': 'milk and dairy',
+    'eggs': 'eggs', 'wheat_gluten': 'wheat and gluten', 'soy': 'soy',
+    'fish': 'fish', 'shellfish': 'shellfish', 'sesame': 'sesame',
+}
+COOKING_GOALS = {
+    'balanced': 'Aim for a balanced meal with a varied mix of food groups.',
+    'higher_protein': 'Prefer naturally protein-rich ingredients where they fit the dish.',
+    'more_vegetables': 'Include more vegetables when compatible with the visible ingredients.',
+}
+
+
+def parse_preferences(raw):
+    """Accept only known preference values; do not persist this data on the server."""
+    try:
+        value = json.loads(raw or '{}')
+    except (TypeError, json.JSONDecodeError):
+        value = {}
+    if not isinstance(value, dict):
+        value = {}
+    diet = value.get('diet')
+    if diet not in DIETARY_STYLES:
+        diet = 'none'
+    allergens = value.get('allergens', [])
+    if not isinstance(allergens, list):
+        allergens = []
+    allergens = list(dict.fromkeys(x for x in allergens if isinstance(x, str) and x in ALLERGEN_KEYS))[:len(ALLERGEN_KEYS)]
+    goals = value.get('goals', [])
+    if not isinstance(goals, list):
+        goals = []
+    goals = list(dict.fromkeys(x for x in goals if isinstance(x, str) and x in COOKING_GOALS))[:len(COOKING_GOALS)]
+    return {'diet': diet, 'allergens': allergens, 'goals': goals}
+
+
+def build_preference_prompt(preferences):
+    """Translate the user's allowlisted preferences into explicit recipe constraints."""
+    rules = []
+    diet = preferences['diet']
+    if diet == 'vegan':
+        rules.append('Make every recipe vegan: do not use meat, fish, seafood, eggs, dairy, honey, gelatin, or other animal-derived ingredients.')
+    elif diet == 'vegetarian':
+        rules.append('Make every recipe vegetarian: do not use meat, poultry, fish, or seafood. Eggs and dairy are allowed.')
+    elif diet == 'pescatarian':
+        rules.append('Make every recipe pescatarian: do not use meat or poultry. Fish and seafood, eggs, and dairy are allowed.')
+    avoid = [ALLERGEN_KEYS[x] for x in preferences['allergens']]
+    if avoid:
+        aliases = {
+            'peanuts': 'including groundnuts, peanut flour, peanut butter and peanut-derived ingredients',
+            'tree nuts': 'including almond, cashew, walnut, hazelnut, pistachio, pecan, macadamia, Brazil nut and nut-derived ingredients',
+            'milk and dairy': 'including milk powder, cream, butter, ghee, cheese, yogurt, whey, casein and dairy-derived ingredients',
+            'eggs': 'including egg white, egg yolk, albumin and egg-based mayonnaise',
+            'wheat and gluten': 'including wheat, barley, rye, semolina, bulgur, couscous, malt and ingredients made from them',
+            'soy': 'including soya, tofu, tempeh, miso, edamame and soy-derived ingredients',
+            'fish': 'including salmon, tuna, cod, anchovy, sardine and fish-derived ingredients',
+            'shellfish': 'including shrimp, prawns, crab, lobster, mussels, oysters, clams and scallops',
+            'sesame': 'including sesame seeds, tahini and sesame oil',
+        }
+        details = '; '.join(name + ' (' + aliases[name] + ')' for name in avoid)
+        rules.append('STRICT INGREDIENT EXCLUSIONS: the user selected these allergens or ingredients to avoid: ' + details + '. Do not include them or their obvious derivatives in any recipe, ingredient list, garnish, sauce, seasoning, or cooking step. Do not suggest a substitution derived from these items. If you cannot confidently produce a compliant recipe, omit that dish rather than guessing.')
+    rules.extend(COOKING_GOALS[x] for x in preferences['goals'])
+    if not rules:
+        return ''
+    return '\nUSER COOKING PREFERENCES (must be followed):\n- ' + '\n- '.join(rules) + '\nDo not claim that a recipe is allergen-free or medically safe. Packaged products and cross-contact can contain undeclared or trace allergens. The app will display a safety reminder.'
+
+
 PROMPT = '''Look at this photo of food ingredients.
 Return ONLY valid JSON, with no other text, in exactly this shape:
 {
@@ -58,7 +124,7 @@ Return ONLY valid JSON, with no other text, in exactly this shape:
   ]
 }
 Rules:
-- Suggest exactly 3 dishes that can be made mostly from the visible ingredients.
+- Suggest up to 3 dishes that can be made mostly from the visible ingredients. Prefer 3 when possible, but never break the user’s dietary restrictions or ingredient exclusions just to fill all 3 slots.
 - calories, protein_g, carbs_g and fat_g are estimates PER SERVING, as whole numbers.
 - Every ingredient has an exact amount. The unit must be one of: g, ml, pcs, tbsp, tsp. Use pcs for whole items such as eggs or onions.
 - Every step must name the exact ingredients with their exact amounts, for example: Add 200 g pasta to the boiling water.
@@ -208,11 +274,13 @@ def analyze():
     image_bytes = photo.read()
     mime = photo.mimetype if photo.mimetype in ALLOWED_TYPES else 'image/jpeg'
 
+    preferences = parse_preferences(request.form.get('preferences', '{}'))
     prompt = (
         PROMPT
         + '\nWrite every text value (ingredient names, dish names, steps and the plating tip) '
         + 'in the language with this code: ' + lang + '. '
         + 'Keep the JSON keys, the units, the difficulty word and the search_term in English.'
+        + build_preference_prompt(preferences)
     )
 
     try:

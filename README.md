@@ -72,3 +72,7 @@ The service worker caches the app shell and icons so the home page can reopen of
 - The current per-visitor and daily request counters are stored in process memory. They are suitable only as a lightweight development guard, not a reliable public quota system. A production launch should use a shared persistent rate limiter and server-side abuse controls.
 - The app should be tested with the actual Supabase project before a public release. In particular, verify `find_profile`, `game_points`, `submit_duel_score`, the `duels` table and all RLS policies.
 - AI nutrition values are estimates and should not be presented as medical or dietary advice.
+
+## Personal cooking preferences
+
+The home screen includes dietary style, ingredient exclusions and cooking goals. These settings are stored in the visitor's browser (localStorage) and sent with each photo analysis request. They are not synchronized between devices or accounts. Allergy preferences are only a recipe-filter prompt, not a guarantee of food safety; users must check product labels and cross-contact.

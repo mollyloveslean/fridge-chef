@@ -467,6 +467,30 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .pwa-dialog .nav-row{margin-top:18px}
 .pwa-offline{position:fixed;z-index:80;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,560px);padding:12px 16px;border-radius:14px;background:#30241b;color:#fff;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:.88rem}
 .pwa-offline[hidden]{display:none}
+
+/* ===== Personal cooking profile ===== */
+.prefs-card{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:4px 0 34px;padding:22px 24px;border:1px solid var(--line);background:linear-gradient(120deg,var(--card),rgba(255,159,28,.09));}
+.prefs-card h3{font-size:1.35rem;margin:-3px 0 5px}
+.prefs-card p{color:var(--muted);line-height:1.45;margin:0;max-width:650px}
+.prefs-card .label{margin-bottom:8px}
+.prefs-card .chips{margin-top:12px}
+.prefs-card .chip{font-size:.78rem;padding:6px 11px}
+.prefs-dialog{width:min(94vw,700px);max-height:min(88vh,850px);overflow:auto;border:1px solid var(--line);border-radius:24px;padding:26px;background:var(--card);color:var(--ink);box-shadow:0 24px 80px rgba(0,0,0,.3)}
+.prefs-dialog::backdrop{background:rgba(20,12,6,.58);backdrop-filter:blur(5px)}
+.prefs-dialog h2{font-size:1.8rem;margin-bottom:6px}
+.prefs-dialog .muted{line-height:1.5}
+.prefs-field{border:0;border-top:1px solid var(--line);padding:18px 0 0;margin:18px 0 0;min-width:0}
+.prefs-field legend{font-weight:800;font-family:var(--font-head);font-size:1.12rem;padding:0 8px 0 0}
+.prefs-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:10px}
+.prefs-options.allergens{grid-template-columns:repeat(3,minmax(0,1fr))}
+.prefs-option{display:flex;align-items:center;gap:9px;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:13px;background:var(--bg1);font-size:.9rem;cursor:pointer}
+.prefs-option input{width:18px;height:18px;flex:0 0 auto;accent-color:var(--accent)}
+.prefs-option span{overflow-wrap:anywhere}
+.prefs-warning{padding:13px 15px;border-radius:14px;background:rgba(220,38,38,.09);color:var(--ink);font-size:.86rem;line-height:1.5;margin:18px 0}
+.prefs-dialog .nav-row{display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;margin-top:18px}
+.prefs-dialog .nav-row .btn{padding:12px 16px;font-size:.9rem}
+@media(max-width:600px){.prefs-card{align-items:flex-start;flex-direction:column;padding:18px}.prefs-card .btn{width:100%}.prefs-options,.prefs-options.allergens{grid-template-columns:repeat(2,minmax(0,1fr))}.prefs-dialog{padding:20px 16px}.prefs-dialog .nav-row{display:grid;grid-template-columns:1fr 1fr}.prefs-dialog .nav-row #prefs-save{grid-column:1/-1;grid-row:1}}
+
 </style>
 </head>
 <body>
@@ -488,7 +512,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <div>
         <span class='pill'>&#10024; Your AI cooking helper</span>
         <h1>Turn your fridge into <span class='grad'>dinner</span></h1>
-        <p class='lead'>Take one photo of your ingredients. Get three dishes you can cook right now, with help at every step.</p>
+        <p class='lead'>Take one photo of your ingredients. Get up to three dishes you can cook right now, tailored to your preferences, with help at every step.</p>
         <div class='cta-row'>
           <button class='btn big' data-pick='photo-input'>&#128247; Take a photo</button>
           <button class='btn big secondary' data-pick='gallery-input'>&#128444;&#65039; Choose from gallery</button>
@@ -496,7 +520,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
         <input type='file' id='photo-input' accept='image/*' capture='environment' hidden>
         <input type='file' id='gallery-input' accept='image/*' hidden>
         <p class='error' id='error' role='alert'></p>
-        <ul class='trust'><li>&#9889; Ready in seconds</li><li>&#127869;&#65039; 3 dishes per photo</li><li>&#9989; Free to try</li></ul>
+        <ul class='trust'><li>&#9889; Ready in seconds</li><li>&#127869;&#65039; Up to 3 dishes per photo</li><li>&#9989; Free to try</li></ul>
       </div>
       <div class='hero-art' aria-hidden='true'>
         <div class='mock m1'><span>&#127837;</span><b>Creamy tomato pasta</b><small>20 min &middot; easy</small></div>
@@ -504,6 +528,17 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
         <div class='mock m3'><span>&#129367;</span><b>Warm veggie bowl</b><small>25 min &middot; medium</small></div>
       </div>
     </div>
+
+
+    <section class='panel prefs-card' id='prefs-card' aria-labelledby='prefs-title'>
+      <div>
+        <span class='label'>Your cooking profile</span>
+        <h3 id='prefs-title'>Make every recipe more personal</h3>
+        <p id='prefs-summary'>Set your dietary style, ingredients to avoid and cooking preferences. They are saved on this device and sent with each photo to tailor recipe suggestions.</p>
+        <div class='chips' id='prefs-chips' aria-live='polite'></div>
+      </div>
+      <button class='btn small' id='prefs-open' type='button'>Personalize recipes</button>
+    </section>
 
     <h2 class='sec-title'>How it works</h2>
     <div class='steps3'>
@@ -596,12 +631,114 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
   <div class='nav-row'><button class='btn' id='pwa-help-close'>Got it</button></div>
 </dialog>
 
+<dialog id='prefs-dialog' class='prefs-dialog' aria-labelledby='prefs-dialog-title'>
+  <form id='prefs-form'>
+    <h2 id='prefs-dialog-title'>Your cooking preferences</h2>
+    <p class='muted'>Choose what works for your kitchen. You can change these settings any time.</p>
+
+    <fieldset class='prefs-field'>
+      <legend>Dietary style</legend>
+      <div class='prefs-options'>
+        <label class='prefs-option'><input type='radio' name='diet' value='none' checked><span>No restriction</span></label>
+        <label class='prefs-option'><input type='radio' name='diet' value='vegetarian'><span>Vegetarian</span></label>
+        <label class='prefs-option'><input type='radio' name='diet' value='vegan'><span>Vegan</span></label>
+        <label class='prefs-option'><input type='radio' name='diet' value='pescatarian'><span>Pescatarian</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class='prefs-field'>
+      <legend>Ingredients to avoid</legend>
+      <p class='muted' style='font-size:.84rem'>Select any ingredients that should not appear in your recipes.</p>
+      <div class='prefs-options allergens'>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='peanuts'><span>Peanuts</span></label>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='tree_nuts'><span>Tree nuts</span></label>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='milk'><span>Milk / dairy</span></label>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='eggs'><span>Eggs</span></label>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='wheat_gluten'><span>Wheat / gluten</span></label>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='soy'><span>Soy</span></label>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='fish'><span>Fish</span></label>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='shellfish'><span>Shellfish</span></label>
+        <label class='prefs-option'><input type='checkbox' name='allergen' value='sesame'><span>Sesame</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class='prefs-field'>
+      <legend>Cooking goals</legend>
+      <div class='prefs-options'>
+        <label class='prefs-option'><input type='checkbox' name='goal' value='balanced'><span>Balanced meals</span></label>
+        <label class='prefs-option'><input type='checkbox' name='goal' value='higher_protein'><span>More protein</span></label>
+        <label class='prefs-option'><input type='checkbox' name='goal' value='more_vegetables'><span>More vegetables</span></label>
+      </div>
+    </fieldset>
+
+    <p class='prefs-warning'><b>Food allergy safety:</b> AI suggestions can miss hidden ingredients, cross-contact and inaccurate package labels. These settings are a recipe filter, not a safety guarantee. Always check every ingredient label and ask a trusted adult or food professional about allergy concerns. Do not rely on this app to determine whether a food is safe for a serious allergy.</p>
+    <div class='nav-row'>
+      <button class='btn secondary' type='button' id='prefs-reset'>Reset</button>
+      <button class='btn secondary' type='button' id='prefs-cancel'>Cancel</button>
+      <button class='btn' type='submit' id='prefs-save'>Save preferences</button>
+    </div>
+  </form>
+</dialog>
+
 <footer class='foot'><div class='wrap'>&#127859; Fridge Chef &middot; Cook more, order less &middot; Photos from Wikipedia and other free sources<br>Your photo is sent to Google&rsquo;s AI to find dishes. This app does not store it.</div></footer>
 
 <script>
 let dishes = [], ingredients = [], currentDish = null, stepIndex = 0, cameFrom = 'results', loadingTimer = null;
 const STORE = 'fridgechef_recent';
+
+
+
 const $ = id => document.getElementById(id);
+const PREFS_KEY = 'fridgechef_cooking_preferences_v1';
+const DIET_LABELS = { none: 'No dietary restriction', vegetarian: 'Vegetarian', vegan: 'Vegan', pescatarian: 'Pescatarian' };
+const ALLERGEN_LABELS = { peanuts: 'Peanuts', tree_nuts: 'Tree nuts', milk: 'Milk / dairy', eggs: 'Eggs', wheat_gluten: 'Wheat / gluten', soy: 'Soy', fish: 'Fish', shellfish: 'Shellfish', sesame: 'Sesame' };
+const GOAL_LABELS = { balanced: 'Balanced meals', higher_protein: 'More protein', more_vegetables: 'More vegetables' };
+const PREFS_ALLOWED = { allergens: Object.keys(ALLERGEN_LABELS), goals: Object.keys(GOAL_LABELS) };
+function loadCookingPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    return {
+      diet: Object.prototype.hasOwnProperty.call(DIET_LABELS, p.diet) ? p.diet : 'none',
+      allergens: Array.isArray(p.allergens) ? [...new Set(p.allergens.filter(x => PREFS_ALLOWED.allergens.includes(x)))] : [],
+      goals: Array.isArray(p.goals) ? [...new Set(p.goals.filter(x => PREFS_ALLOWED.goals.includes(x)))] : []
+    };
+  } catch (e) { return { diet: 'none', allergens: [], goals: [] }; }
+}
+let cookingPrefs = loadCookingPrefs();
+function renderCookingPrefs() {
+  const labels = [DIET_LABELS[cookingPrefs.diet], ...cookingPrefs.allergens.map(x => 'Avoid: ' + ALLERGEN_LABELS[x]), ...cookingPrefs.goals.map(x => GOAL_LABELS[x])];
+  $('prefs-summary').textContent = labels.length === 1 && cookingPrefs.diet === 'none'
+    ? 'No preferences selected yet. Add your dietary style, ingredients to avoid and cooking goals.'
+    : 'Your next recipe suggestions will take these preferences into account.';
+  const chips = $('prefs-chips');
+  chips.innerHTML = '';
+  labels.forEach(label => { const el = document.createElement('span'); el.className = 'chip'; el.textContent = label; chips.appendChild(el); });
+}
+function fillPreferenceForm() {
+  document.querySelectorAll("input[name='diet']").forEach(el => { el.checked = el.value === cookingPrefs.diet; });
+  document.querySelectorAll("input[name='allergen']").forEach(el => { el.checked = cookingPrefs.allergens.includes(el.value); });
+  document.querySelectorAll("input[name='goal']").forEach(el => { el.checked = cookingPrefs.goals.includes(el.value); });
+}
+function savePreferenceForm(event) {
+  event.preventDefault();
+  const diet = document.querySelector("input[name='diet']:checked");
+  cookingPrefs = {
+    diet: diet && DIET_LABELS[diet.value] ? diet.value : 'none',
+    allergens: [...document.querySelectorAll("input[name='allergen']:checked")].map(el => el.value).filter(x => PREFS_ALLOWED.allergens.includes(x)),
+    goals: [...document.querySelectorAll("input[name='goal']:checked")].map(el => el.value).filter(x => PREFS_ALLOWED.goals.includes(x))
+  };
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(cookingPrefs)); } catch (e) {}
+  renderCookingPrefs();
+  $('prefs-dialog').close();
+}
+$('prefs-open').addEventListener('click', () => { fillPreferenceForm(); $('prefs-dialog').showModal(); });
+$('prefs-cancel').addEventListener('click', () => $('prefs-dialog').close());
+$('prefs-form').addEventListener('submit', savePreferenceForm);
+$('prefs-reset').addEventListener('click', () => {
+  cookingPrefs = { diet: 'none', allergens: [], goals: [] };
+  fillPreferenceForm();
+});
+renderCookingPrefs();
 
 const FACTS = [
   'Letting meat rest for a few minutes after cooking keeps it juicier, because the juices settle back in.',
@@ -685,6 +822,7 @@ function shrinkImage(file, maxSize = 1280) {
     const formData = new FormData();
   formData.append('photo', await shrinkImage(file), 'photo.jpg');
   formData.append('lang', navigator.language || 'en');
+  formData.append('preferences', JSON.stringify(cookingPrefs));
   try {
     const response = await fetch('/analyze', { method: 'POST', body: formData });
     const data = await response.json();
