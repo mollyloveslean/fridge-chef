@@ -437,7 +437,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .result .nav-row .btn{flex:1 1 140px}
   /* ===== Realistic veggies ===== */
 .arena .stain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
-.it{width:108px;height:108px;margin:-54px 0 0 -54px;font-size:0}
+.it{width:120px;height:120px;margin:-60px 0 0 -60px;font-size:0}
 .it svg{width:100%;height:100%;display:block;overflow:visible;filter:drop-shadow(0 6px 5px rgba(0,0,0,.5))}
 .it.gold svg{filter:drop-shadow(0 0 14px #ffd60a) drop-shadow(0 0 4px #fff)}
 .it.bad svg{filter:drop-shadow(0 0 14px #ff2d2d)}
@@ -445,7 +445,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .it.boss{width:124px;height:124px;margin:-62px 0 0 -62px}
 .it.boss svg{filter:drop-shadow(0 0 18px #ff9f1c)}
 .it .hp{right:4px;top:4px}
-.half{left:-54px;top:-54px;width:108px;height:108px;font-size:0}
+.half{left:-60px;top:-60px;width:120px;height:120px;font-size:0}
 .half.big{left:-68px;top:-68px;width:136px;height:136px}
 .half.l,.half.r{clip-path:none;animation:ahalf .85s cubic-bezier(.3,.5,.7,1) forwards}
 .half .spin{display:block;width:100%;height:100%;transform:rotate(var(--cut,0rad))}
@@ -2614,9 +2614,9 @@ const SLEVELS = [
     const pickGood = () => GOOD[Math.floor(rnd() * GOOD.length)];
     // Every item is thrown up from below and lands somewhere else. Positions are fractions of the board.
     const add = (t0, type, key) => {
-      const g = 3.2, y0 = -0.12, ay = 0.52 + rnd() * 0.34;
+      const g = 3.2, y0 = 0.18, ay = 0.48 + rnd() * 0.26;
       const vy = Math.sqrt(2 * g * (ay - y0)), T = 2 * vy / g;
-      const x0 = 0.12 + rnd() * 0.76, tx = 0.1 + rnd() * 0.8;
+      const x0 = 0.20 + rnd() * 0.60, tx = 0.18 + rnd() * 0.64;
       plan.push({ t0, type, key, x0, y0, vy, g, T, vx: (tx - x0) / T, spin: (rnd() - 0.5) * 8, hp: type === 'boss' ? 3 : 1 });
     };
     let t = 0.4, w = 0;
