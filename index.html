@@ -419,6 +419,41 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .rank-line>span{font-size:2.6rem}
 .rank-line p{margin:2px 0 0;font-size:.85rem}
 @media(max-width:700px){.banner{font-size:1.9rem}.banner.rush{font-size:2.3rem}}
+  /* ===== Veggie Chop: arcade polish ===== */
+#game .game-intro{position:relative;overflow:hidden;margin:0 0 16px;padding:24px 26px;border-radius:24px;color:#fff;background:radial-gradient(circle at 85% 10%,rgba(255,193,7,.3),transparent 34%),radial-gradient(circle at 8% 100%,rgba(56,189,98,.25),transparent 42%),linear-gradient(125deg,#10291f,#173b2b 55%,#291c16);box-shadow:0 16px 38px rgba(12,35,23,.25)}
+#game .game-intro:after{content:'🥕';position:absolute;right:26px;bottom:-26px;font-size:7rem;opacity:.18;transform:rotate(-22deg);pointer-events:none}
+#game .game-kicker{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid rgba(255,255,255,.2);border-radius:99px;background:rgba(255,255,255,.08);font-size:.68rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#b9f6ca}
+#game .game-intro h1{margin:12px 0 5px;font:800 clamp(2.2rem,6vw,3.5rem)/.95 var(--font-head);letter-spacing:-.045em;color:#fff}
+#game .game-intro h1 span{color:#b8f36b;text-shadow:0 0 24px rgba(184,243,107,.25)}
+#game .game-intro p{position:relative;z-index:1;max-width:460px;margin:10px 0 0;color:rgba(255,255,255,.72);font-size:.92rem;line-height:1.5}
+#game .game-hud-pro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 12px}
+#game .hud-tile{min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:17px;background:var(--card);box-shadow:var(--shadow)}
+#game .hud-tile span{display:block;margin-bottom:3px;color:var(--muted);font-size:.64rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+#game .hud-tile b{display:block;font:800 clamp(1.45rem,4vw,2rem)/1 var(--font-head);color:var(--ink);font-variant-numeric:tabular-nums}
+#game .hud-tile.score b{color:#ff7a24}
+#game .hud-tile.combo b{color:#65a30d}
+#game .heat-row{display:flex;align-items:center;gap:10px;margin:0 2px 10px;color:var(--muted);font-size:.68rem;font-weight:800;letter-spacing:.1em}
+#game .heat-track{height:7px;flex:1;overflow:hidden;border-radius:99px;background:var(--line)}
+#game .heat-track i{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#65c96c,#facc15,#ff542e);transition:width .25s}
+#game #g-heat-label{min-width:62px;text-align:right;color:#65a30d}
+#game .game-hint{margin:10px 2px 0;color:var(--muted);font-size:.78rem;text-align:center}
+#game .arena.rush{border:1px solid rgba(255,255,255,.12);background:radial-gradient(ellipse at 50% 110%,rgba(255,111,35,.42),transparent 55%),radial-gradient(ellipse at 15% 8%,rgba(72,187,120,.18),transparent 38%),repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 38px,rgba(0,0,0,.14) 38px 40px),linear-gradient(180deg,#142a22,#0b1713);box-shadow:0 18px 45px rgba(5,18,12,.34),inset 0 0 0 1px rgba(255,255,255,.08)}
+#game .arena.rush:before{box-shadow:inset 0 0 110px rgba(0,0,0,.58),inset 0 -50px 90px rgba(255,104,34,.1)}
+#game .arena.heat2{box-shadow:0 0 0 2px rgba(250,204,21,.35),0 0 30px rgba(250,150,21,.18),inset 0 0 80px rgba(255,120,20,.1)}
+#game .arena.heat3{box-shadow:0 0 0 3px rgba(255,83,46,.55),0 0 42px rgba(255,83,46,.3),inset 0 0 100px rgba(255,70,30,.18)}
+#game .it{filter:drop-shadow(0 8px 8px rgba(0,0,0,.58))}
+#game .it svg{filter:drop-shadow(0 0 2px rgba(255,255,255,.12))}
+#game .arena.heat3 .it:not(.bad):not(.gold):not(.ice) svg{filter:drop-shadow(0 0 7px rgba(255,170,65,.32)) drop-shadow(0 7px 6px rgba(0,0,0,.6))}
+#game .g-timebar{height:9px;margin:0 0 12px;background:rgba(120,120,120,.18)}
+#game .g-timebar i{background:linear-gradient(90deg,#b8f36b,#facc15,#ff633d);box-shadow:0 0 12px rgba(255,150,40,.35)}
+#game .game-hud-pro .hud-tile:first-child b.urgent{color:#ef4444;animation:athrob .5s ease-in-out infinite}
+@media(max-width:560px){
+  #game .game-intro{padding:20px 18px}
+  #game .game-intro:after{right:12px;font-size:5.5rem}
+  #game .hud-tile{padding:10px 9px}
+  #game .game-hud-pro{gap:7px}
+  #game .game-hint{font-size:.72rem}
+}
   /* ===== Loading spinner ===== */
 .screen>p.muted:only-child{font-size:0}
 .screen>p.muted:only-child::before{content:'';display:block;width:36px;height:36px;margin:70px auto 0;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:aspin .8s linear infinite}
@@ -2202,7 +2237,11 @@ const SLEVELS = [
     });
     const best = getBest();
     $('games').innerHTML = `
-      <div class='page-head'><div><h2 class='page-title'>Veggie Chop</h2><p class='muted'>Chop veggies for 30 seconds. Avoid the chili!</p></div></div>
+      <section class='game-intro'>
+        <span class='game-kicker'>✦ Arcade mode · 30 seconds</span>
+        <h1>VEGGIE <span>CHOP</span></h1>
+        <p>Slice fast, stack combos and survive the rush. One chili can wreck your run.</p>
+      </section>
       <div class='panel'><span class='label'>Your game points</span>
         <div class='stats'>
           <div class='stat'><b>${total}</b><span>Total points</span></div>
@@ -2258,9 +2297,15 @@ const SLEVELS = [
   });
   $('game').innerHTML = `
     <div class='page-head'><button class='back-link' id='g-back'>&larr; Back to games</button></div>
-    <div class='game-hud'><span>Time<b id='g-time'>30</b></span><span>Combo<b id='g-combo'>x1</b></span><span>Score<b id='g-score'>0</b></span></div>
+    <div class='game-hud game-hud-pro'>
+      <div class='hud-tile'><span>Time left</span><b id='g-time'>30</b></div>
+      <div class='hud-tile combo'><span>Multiplier</span><b id='g-combo'>x1</b></div>
+      <div class='hud-tile score'><span>Score</span><b id='g-score'>0</b></div>
+    </div>
+    <div class='heat-row'><span>INTENSITY</span><div class='heat-track'><i id='g-heat'></i></div><b id='g-heat-label'>CHILL</b></div>
     <div class='g-timebar'><i id='g-bar'></i></div>
     <div class='arena' id='arena'></div>
+    <p class='game-hint'>↗ Swipe across vegetables · Avoid red chilies · Golden stars trigger FRENZY</p>
     <div id='g-result' style='margin-top:16px'></div>`;
   $('g-back').onclick = () => openGames();
 
@@ -2824,6 +2869,15 @@ const SLEVELS = [
       cmult.textContent = 'x' + mult();
       cbar.style.width = (combo >= 15 ? 100 : (combo % 5) * 20) + '%';
       const left = Math.max(0, ROUND_MS - real), secs = Math.ceil(left / 1000);
+      const intensity = Math.min(100, real / ROUND_MS * 100);
+      const heat = $('g-heat'), heatLabel = $('g-heat-label');
+      if (heat) heat.style.width = intensity + '%';
+      if (heatLabel) {
+        heatLabel.textContent = intensity < 34 ? 'CHILL' : intensity < 68 ? 'HEATING' : 'INFERNO';
+        heatLabel.style.color = intensity < 34 ? '#65a30d' : intensity < 68 ? '#d97706' : '#ef4444';
+      }
+      arena.classList.toggle('heat2', intensity >= 34 && intensity < 68);
+      arena.classList.toggle('heat3', intensity >= 68);
       $('g-time').textContent = secs;
       $('g-time').classList.toggle('urgent', secs <= 5);
       $('g-bar').style.width = (left / ROUND_MS * 100) + '%';
@@ -2898,13 +2952,21 @@ const SLEVELS = [
       ctx.globalAlpha = 1;
       while (trail.length && nowMs - trail[0].t > 260) trail.shift();
       ctx.lineCap = 'round';
-      ctx.shadowBlur = 14;
-      ctx.shadowColor = fr ? '#ffb400' : '#ffffff';
+      ctx.shadowBlur = fr ? 24 : 18;
+      ctx.shadowColor = fr ? '#ffb400' : '#b8f36b';
       for (let i = 1; i < trail.length; i++) {
         const a = trail[i - 1], b = trail[i], age = (nowMs - b.t) / 260;
         if (b.brk) continue;
-        ctx.strokeStyle = (fr ? 'rgba(255,190,40,' : 'rgba(255,255,255,') + (1 - age) + ')';
-        ctx.lineWidth = 7 * (1 - age) + 1;
+        const alpha = 1 - age;
+        ctx.strokeStyle = (fr ? 'rgba(255,190,40,' : 'rgba(190,255,150,') + alpha + ')';
+        ctx.lineWidth = 11 * (1 - age) + 1.5;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.shadowBlur = 5;
+        ctx.strokeStyle = 'rgba(255,255,255,' + (alpha * .92) + ')';
+        ctx.lineWidth = 3.5 * (1 - age) + .5;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
