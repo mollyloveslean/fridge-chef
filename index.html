@@ -3090,6 +3090,7 @@ const SLEVELS = [
   'use strict';
   const COOKBOOK_KEY = 'fridgechef_cookbook_v1';
   const SHOPPING_KEY = 'fridgechef_shopping_list_v1';
+  const DELETED_KEY = 'fridgechef_smart_kitchen_deleted_v1';
   const byId = id => document.getElementById(id);
   let activePanel = 'cookbook';
 
@@ -3118,6 +3119,7 @@ const SLEVELS = [
   };
   const cookbook = () => readArray(COOKBOOK_KEY);
   const shopping = () => readArray(SHOPPING_KEY);
+  const deletedItems = () => readArray(DELETED_KEY);
   const normalize = value => String(value || '').trim().toLocaleLowerCase();
 
   const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -3127,7 +3129,49 @@ const SLEVELS = [
     if (el) el.textContent = message;
   }
 
-  function mergeCookbook(localItems, cloudItems) {
+  function tombstoneKey(type, key) { return type + '|' + key; }
+
+  function mergeTombstones(...lists) {
+    const merged = new Map();
+    lists.flat().forEach(entry => {
+      if (!entry || !['cookbook', 'shopping'].includes(entry.type) || !entry.key || !entry.deleted_at) return;
+      const id = tombstoneKey(entry.type, entry.key);
+      const previous = merged.get(id);
+      if (!previous || Date.parse(entry.deleted_at) >= Date.parse(previous.deleted_at)) merged.set(id, entry);
+    });
+    return [...merged.values()];
+  }
+
+  function writeTombstones(value) {
+    try {
+      localStorage.setItem(DELETED_KEY, JSON.stringify(mergeTombstones(value)));
+      if (!applyingCloudData) scheduleCloudSync();
+      return true;
+    } catch (error) {
+      setStatus('Could not save the deletion marker on this device. Please try again.');
+      return false;
+    }
+  }
+
+  function recordDeletion(type, key, deletedAt = new Date().toISOString()) {
+    if (key) writeTombstones(mergeTombstones(deletedItems(), [{ type, key, deleted_at: deletedAt }]));
+  }
+
+  function clearTombstone(type, key) {
+    writeTombstones(deletedItems().filter(entry => tombstoneKey(entry.type, entry.key) !== tombstoneKey(type, key)));
+  }
+
+  function applyTombstones(items, type, tombstones, getStamp) {
+    const deleted = new Map((tombstones || []).filter(entry => entry.type === type)
+      .map(entry => [entry.key, Date.parse(entry.deleted_at) || 0]));
+    return (items || []).filter(item => {
+      const key = type === 'cookbook' ? normalize(item && item.name) : shoppingItemKey(item || {});
+      const deletedAt = deleted.get(key);
+      return deletedAt === undefined || (Date.parse(getStamp(item) || 0) || 0) > deletedAt;
+    });
+  }
+
+  function mergeCookbook(localItems, cloudItems, tombstones = []) {
     const merged = new Map();
     [...(cloudItems || []), ...(localItems || [])].forEach(item => {
       if (!item || !item.name) return;
@@ -3137,16 +3181,15 @@ const SLEVELS = [
       const previousStamp = previous ? (Date.parse(previous.saved_at || 0) || 0) : -1;
       if (!previous || stamp >= previousStamp) merged.set(key, item);
     });
-    return [...merged.values()].sort((a, b) =>
-      (Date.parse(b.saved_at || 0) || 0) - (Date.parse(a.saved_at || 0) || 0)
-    ).slice(0, 100);
+    return applyTombstones([...merged.values()], 'cookbook', tombstones, item => item.saved_at)
+      .sort((a, b) => (Date.parse(b.saved_at || 0) || 0) - (Date.parse(a.saved_at || 0) || 0)).slice(0, 100);
   }
 
   function shoppingItemKey(item) {
     return [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|');
   }
 
-  function mergeShopping(localItems, cloudItems) {
+  function mergeShopping(localItems, cloudItems, tombstones = []) {
     const merged = new Map();
     [...(cloudItems || []), ...(localItems || [])].forEach(item => {
       if (!item || !item.name) return;
@@ -3156,7 +3199,7 @@ const SLEVELS = [
       const previousStamp = previous ? (Date.parse(previous.updated_at || previous.added_at || 0) || 0) : -1;
       if (!previous || stamp >= previousStamp) merged.set(key, item);
     });
-    return [...merged.values()];
+    return applyTombstones([...merged.values()], 'shopping', tombstones, item => item.updated_at || item.added_at);
   }
 
   async function saveCloudData() {
@@ -3167,6 +3210,7 @@ const SLEVELS = [
       user_id: userId,
       cookbook: cookbook(),
       shopping_list: shopping(),
+      deleted_items: deletedItems(),
       updated_at: new Date().toISOString()
     }, { onConflict: 'user_id' });
     if (userId !== cloudUserId) return;
@@ -3205,7 +3249,7 @@ const SLEVELS = [
     const userId = cloudUserId;
     const { data, error } = await client
       .from('smart_kitchen_data')
-      .select('cookbook, shopping_list')
+      .select('cookbook, shopping_list, deleted_items')
       .eq('user_id', userId)
       .maybeSingle();
 
@@ -3216,13 +3260,15 @@ const SLEVELS = [
       return;
     }
 
-    const mergedCookbook = mergeCookbook(cookbook(), data && data.cookbook);
-    const mergedShopping = mergeShopping(shopping(), data && data.shopping_list);
+    const mergedDeletions = mergeTombstones(deletedItems(), data && data.deleted_items);
+    const mergedCookbook = mergeCookbook(cookbook(), data && data.cookbook, mergedDeletions);
+    const mergedShopping = mergeShopping(shopping(), data && data.shopping_list, mergedDeletions);
     applyingCloudData = true;
     const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
     const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    const deletionsSaved = writeTombstones(mergedDeletions);
     applyingCloudData = false;
-    if (!cookbookSaved || !shoppingSaved) {
+    if (!cookbookSaved || !shoppingSaved || !deletionsSaved) {
       cloudUserId = null;
       syncMessage('Device storage is unavailable. Cloud sync was not started.');
       return;
@@ -3232,6 +3278,7 @@ const SLEVELS = [
       user_id: userId,
       cookbook: mergedCookbook,
       shopping_list: mergedShopping,
+      deleted_items: mergedDeletions,
       updated_at: new Date().toISOString()
     }, { onConflict: 'user_id' });
 
@@ -3258,31 +3305,28 @@ const SLEVELS = [
 
     // Read the remote snapshot first so a stale device cannot overwrite newer cloud data.
     const { data, error } = await client.from('smart_kitchen_data')
-      .select('cookbook, shopping_list').eq('user_id', userId).maybeSingle();
+      .select('cookbook, shopping_list, deleted_items').eq('user_id', userId).maybeSingle();
     if (error || userId !== cloudUserId || !data) {
       if (error) syncMessage('Could not refresh from cloud. Your device copy is unchanged.');
       return;
     }
 
-    const mergedCookbook = mergeCookbook(
-      cookbook(),
-      Array.isArray(data.cookbook) ? data.cookbook : []
-    );
-    const mergedShopping = mergeShopping(
-      shopping(),
-      Array.isArray(data.shopping_list) ? data.shopping_list : []
-    );
+    const mergedDeletions = mergeTombstones(deletedItems(), Array.isArray(data.deleted_items) ? data.deleted_items : []);
+    const mergedCookbook = mergeCookbook(cookbook(), Array.isArray(data.cookbook) ? data.cookbook : [], mergedDeletions);
+    const mergedShopping = mergeShopping(shopping(), Array.isArray(data.shopping_list) ? data.shopping_list : [], mergedDeletions);
 
     applyingCloudData = true;
     const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
     const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    const deletionsSaved = writeTombstones(mergedDeletions);
     applyingCloudData = false;
-    if (!cookbookSaved || !shoppingSaved || userId !== cloudUserId) return;
+    if (!cookbookSaved || !shoppingSaved || !deletionsSaved || userId !== cloudUserId) return;
 
     const { error: saveError } = await client.from('smart_kitchen_data').upsert({
       user_id: userId,
       cookbook: mergedCookbook,
       shopping_list: mergedShopping,
+      deleted_items: mergedDeletions,
       updated_at: new Date().toISOString()
     }, { onConflict: 'user_id' });
     if (userId !== cloudUserId) return;
@@ -3337,6 +3381,7 @@ const SLEVELS = [
     if (!dish || !dish.name) { setStatus('Finish a recipe first, then save it here.'); return; }
     const copy = dishCopy(dish);
     copy.saved_at = new Date().toISOString();
+    clearTombstone('cookbook', recipeKey(copy));
     const list = cookbook().filter(item => recipeKey(item) !== recipeKey(copy));
     list.unshift(copy);
     if (!writeArray(COOKBOOK_KEY, list.slice(0, 100))) return;
@@ -3361,6 +3406,7 @@ const SLEVELS = [
       const unit = String(source.unit || '').trim();
       const key = [normalize(name), amount, normalize(unit)].join('|');
       if (existing.has(key)) return;
+      clearTombstone('shopping', key);
       existing.add(key);
       list.push({
         id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
@@ -3421,7 +3467,9 @@ const SLEVELS = [
       add.addEventListener('click', () => addIngredients(dish));
       const remove = document.createElement('button'); remove.className = 'btn secondary'; remove.type = 'button'; remove.textContent = 'Remove';
       remove.addEventListener('click', () => {
-        const next = cookbook().filter(item => recipeKey(item) !== recipeKey(dish));
+        const key = recipeKey(dish);
+        recordDeletion('cookbook', key);
+        const next = cookbook().filter(item => recipeKey(item) !== key);
         if (writeArray(COOKBOOK_KEY, next)) { renderCookbook(); updateCounts(); }
       });
       actions.append(cook, add, remove);
@@ -3456,6 +3504,7 @@ const SLEVELS = [
       const amount = document.createElement('span'); amount.className = 'shopping-amount'; amount.textContent = [item.amount, item.unit].filter(Boolean).join(' ');
       const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
       remove.addEventListener('click', () => {
+        recordDeletion('shopping', shoppingItemKey(item));
         if (writeArray(SHOPPING_KEY, shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); }
       });
       row.append(check, name, amount, remove);
@@ -3493,10 +3542,12 @@ const SLEVELS = [
     if (list.some(item => normalize(item.name) === normalize(name) && !item.amount)) {
       input.value = ''; setStatus('That item is already on your list.'); return;
     }
+    clearTombstone('shopping', [normalize(name), '', ''].join('|'));
     list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString(), updated_at: new Date().toISOString() });
     if (writeArray(SHOPPING_KEY, list)) { input.value = ''; renderShopping(); updateCounts(); }
   });
   byId('clear-shopping-done')?.addEventListener('click', () => {
+    shopping().filter(item => item.checked).forEach(item => recordDeletion('shopping', shoppingItemKey(item)));
     if (writeArray(SHOPPING_KEY, shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); }
   });
   byId('save-finish-recipe')?.addEventListener('click', () => saveRecipe(typeof currentDish !== 'undefined' ? currentDish : null));
