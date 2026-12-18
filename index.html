@@ -3205,17 +3205,65 @@ const SLEVELS = [
   async function saveCloudData() {
     const client = window.FC && window.FC.sb;
     const userId = cloudUserId;
-    if (!client || !userId || !cloudReady) return;
-    const { error } = await client.from('smart_kitchen_data').upsert({
-      user_id: userId,
-      cookbook: cookbook(),
-      shopping_list: shopping(),
-      deleted_items: deletedItems(),
-      updated_at: new Date().toISOString()
-    }, { onConflict: 'user_id' });
-    if (userId !== cloudUserId) return;
-    if (error) syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
-    else syncMessage('Synced to your account.');
+    if (!client || !userId || !cloudReady) return false;
+
+    // Optimistic concurrency: only update the cloud snapshot we actually read.
+    // If another device wins the race, reload and merge instead of overwriting it.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const { data: remote, error: readError } = await client.from('smart_kitchen_data')
+        .select('cookbook, shopping_list, deleted_items, updated_at')
+        .eq('user_id', userId).maybeSingle();
+      if (userId !== cloudUserId) return false;
+      if (readError) {
+        syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
+        return false;
+      }
+
+      const tombstones = mergeTombstones(deletedItems(), remote && remote.deleted_items);
+      const mergedCookbook = mergeCookbook(cookbook(), remote && remote.cookbook, tombstones);
+      const mergedShopping = mergeShopping(shopping(), remote && remote.shopping_list, tombstones);
+      applyingCloudData = true;
+      const localCookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
+      const localShoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+      const localDeletionsSaved = writeTombstones(tombstones);
+      applyingCloudData = false;
+      if (!localCookbookSaved || !localShoppingSaved || !localDeletionsSaved) return false;
+
+      const nextStamp = Math.max(Date.now(), (Date.parse(remote && remote.updated_at) || 0) + 1);
+      const payload = {
+        user_id: userId,
+        cookbook: mergedCookbook,
+        shopping_list: mergedShopping,
+        deleted_items: tombstones,
+        updated_at: new Date(nextStamp).toISOString()
+      };
+
+      let writeResult;
+      if (remote) {
+        writeResult = await client.from('smart_kitchen_data').update(payload)
+          .eq('user_id', userId).eq('updated_at', remote.updated_at)
+          .select('user_id').maybeSingle();
+      } else {
+        writeResult = await client.from('smart_kitchen_data').insert(payload)
+          .select('user_id').maybeSingle();
+      }
+      if (userId !== cloudUserId) return false;
+      if (writeResult.error) {
+        // A concurrent first insert is expected; retry by reading the winning row.
+        if (!remote && writeResult.error.code === '23505') continue;
+        syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
+        return false;
+      }
+      if (!writeResult.data) continue; // updated_at changed on another device; retry
+      updateCounts();
+      renderCookbook();
+      renderShopping();
+      syncMessage('Synced to your account.');
+      return true;
+    }
+
+    syncMessage('Another device is updating your kitchen. Sync will retry on the next change.');
+    return false;
   }
 
   function scheduleCloudSync() {
@@ -3274,21 +3322,15 @@ const SLEVELS = [
       return;
     }
 
-    const { error: saveError } = await client.from('smart_kitchen_data').upsert({
-      user_id: userId,
-      cookbook: mergedCookbook,
-      shopping_list: mergedShopping,
-      deleted_items: mergedDeletions,
-      updated_at: new Date().toISOString()
-    }, { onConflict: 'user_id' });
-
+    cloudReady = true;
+    const saved = await saveCloudData();
     if (version !== cloudSessionVersion) return;
-    if (saveError) {
+    if (!saved) {
+      cloudReady = false;
       cloudUserId = null;
       syncMessage('Could not finish syncing. Your data remains on this device.');
       return;
     }
-    cloudReady = true;
     syncMessage('Synced to your account. Changes will be available on your other devices.');
     updateCounts();
     renderCookbook();
