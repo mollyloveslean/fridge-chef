@@ -3252,23 +3252,49 @@ const SLEVELS = [
     if (!cloudReady || !cloudUserId) return;
     clearTimeout(syncTimer);
     await saveQueue;
-    await saveCloudData();
     const client = window.FC && window.FC.sb;
     const userId = cloudUserId;
     if (!client || !userId) return;
+
+    // Read the remote snapshot first so a stale device cannot overwrite newer cloud data.
     const { data, error } = await client.from('smart_kitchen_data')
       .select('cookbook, shopping_list').eq('user_id', userId).maybeSingle();
-    if (error || userId !== cloudUserId || !data) return;
-    applyingCloudData = true;
-    const cookbookSaved = writeArray(COOKBOOK_KEY, Array.isArray(data.cookbook) ? data.cookbook : []);
-    const shoppingSaved = writeArray(SHOPPING_KEY, Array.isArray(data.shopping_list) ? data.shopping_list : []);
-    applyingCloudData = false;
-    if (cookbookSaved && shoppingSaved) {
-      updateCounts();
-      renderCookbook();
-      renderShopping();
-      syncMessage('Up to date with your account.');
+    if (error || userId !== cloudUserId || !data) {
+      if (error) syncMessage('Could not refresh from cloud. Your device copy is unchanged.');
+      return;
     }
+
+    const mergedCookbook = mergeCookbook(
+      cookbook(),
+      Array.isArray(data.cookbook) ? data.cookbook : []
+    );
+    const mergedShopping = mergeShopping(
+      shopping(),
+      Array.isArray(data.shopping_list) ? data.shopping_list : []
+    );
+
+    applyingCloudData = true;
+    const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
+    const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    applyingCloudData = false;
+    if (!cookbookSaved || !shoppingSaved || userId !== cloudUserId) return;
+
+    const { error: saveError } = await client.from('smart_kitchen_data').upsert({
+      user_id: userId,
+      cookbook: mergedCookbook,
+      shopping_list: mergedShopping,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+    if (userId !== cloudUserId) return;
+    if (saveError) {
+      syncMessage('Cloud refresh could not be saved. Your device copy is unchanged.');
+      return;
+    }
+
+    updateCounts();
+    renderCookbook();
+    renderShopping();
+    syncMessage('Up to date with your account.');
   }
 
   window.addEventListener('fc:session', event => {
