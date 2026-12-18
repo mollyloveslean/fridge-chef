@@ -1,12 +1,13 @@
 /* Fridge Chef app shell. AI requests and account data always require a connection. */
-const CACHE_NAME = 'fridge-chef-shell-v4';
+const CACHE_NAME = 'fridge-chef-shell-v5';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-512-maskable.png',
-  '/icons/apple-touch-icon.png'
+  '/icons/apple-touch-icon.png',
+  '/static/veggies/veggie-atlas.b64'
 ];
 
 self.addEventListener('install', event => {
@@ -57,7 +58,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest') {
+  if (url.pathname.startsWith('/icons/') || url.pathname.startsWith('/static/veggies/') || url.pathname === '/manifest.webmanifest') {
     event.respondWith((async () => {
       const cached = await caches.match(request);
       if (cached) return cached;
