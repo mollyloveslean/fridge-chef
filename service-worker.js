@@ -1,5 +1,5 @@
 /* Fridge Chef app shell. AI requests and account data always require a connection. */
-const CACHE_NAME = 'fridge-chef-shell-v5';
+const CACHE_NAME = 'fridge-chef-shell-v6';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -7,7 +7,6 @@ const APP_SHELL = [
   '/icons/icon-512.png',
   '/icons/icon-512-maskable.png',
   '/icons/apple-touch-icon.png',
-  '/static/veggies/veggie-atlas.b64'
 ];
 
 self.addEventListener('install', event => {
