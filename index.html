@@ -2592,14 +2592,28 @@ const SLEVELS = [
     };
   }
   function makePlan(seed) {
-    const rnd = mulberry32(seed), plan = [], waves = [9, 17, 24.5];
+    const rnd = mulberry32(seed), rnd2 = mulberry32(seed ^ 0x5bd1e995), plan = [], waves = [9, 17, 24.5];
     const pickGood = () => GOOD[Math.floor(rnd() * GOOD.length)];
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     // Every item is thrown up from below and lands somewhere else. Positions are fractions of the board.
-    const add = (t0, type, key) => {
-      const g = 3.2, y0 = 0.18, ay = 0.48 + rnd() * 0.26;
+    const add = (t0, type, key, R) => {
+      R = R || rnd;
+      const g = 3.2, y0 = 0.18, ay = 0.48 + R() * 0.26;
       const vy = Math.sqrt(2 * g * (ay - y0)), T = 2 * vy / g;
-      const x0 = 0.20 + rnd() * 0.60, tx = 0.18 + rnd() * 0.64;
-      plan.push({ t0, type, key, x0, y0, vy, g, T, vx: (tx - x0) / T, spin: (rnd() - 0.5) * 8, hp: type === 'boss' ? 3 : 1 });
+      const x0 = 0.20 + R() * 0.60, tx = 0.18 + R() * 0.64;
+      const it = { t0, type, key, x0, y0, vy, g, T, vx: (tx - x0) / T, spin: (R() - 0.5) * 8, hp: type === 'boss' ? 3 : 1 };
+      plan.push(it);
+      return it;
+    };
+    // A volley: 1 or 2 more veggies thrown together, close enough that one swipe can chop them all
+    const volley = (base, t0) => {
+      const n = rnd2() < 0.35 ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        const c = add(t0 + 0.04 * (k + 1), 'good', GOOD[Math.floor(rnd2() * GOOD.length)], rnd2);
+        const endX = base.x0 + base.vx * base.T;
+        c.x0 = clamp(base.x0 + (rnd2() - 0.5) * 0.36, 0.15, 0.85);
+        c.vx = (clamp(endX + (rnd2() - 0.5) * 0.3, 0.15, 0.85) - c.x0) / c.T;
+      }
     };
     let t = 0.4, w = 0;
     while (t < 31) {
@@ -2613,7 +2627,8 @@ const SLEVELS = [
       const r = rnd();
       let type = 'good';
       if (r < 0.15) type = 'bad'; else if (r < 0.21) type = 'gold'; else if (r < 0.26) type = 'ice'; else if (r < 0.31 && t > 6) type = 'boss';
-      add(t, type, type === 'good' ? pickGood() : SPECIAL[type]);
+      const main = add(t, type, type === 'good' ? pickGood() : SPECIAL[type]);
+      if (type === 'good' && t > 3 && rnd2() < 0.28) volley(main, t);
       t += Math.max(0.34, 0.78 - t * 0.014);
     }
     plan.waves = waves;
@@ -2639,7 +2654,7 @@ const SLEVELS = [
 
     const plan = makePlan(seed);
     const items = [], parts = [], rings = [], cuts = [], trail = [];
-    let idx = 0, gt = 0, last = 0, start = 0, over = false, raf = 0, down = false, lx = 0, ly = 0, lastMoveT = 0, lastWhoosh = 0, frameNo = 0;
+    let swipeN = 0, swipeT = 0, idx = 0, gt = 0, last = 0, start = 0, over = false, raf = 0, down = false, lx = 0, ly = 0, lastMoveT = 0, lastWhoosh = 0, frameNo = 0;
     let score = 0, shown = 0, combo = 0, bestCombo = 0, sliced = 0, goodSeen = 0, bombs = 0;
     let frenzyUntil = 0, slowUntil = 0, wave = 0, lastTick = 99, curNow = 0, powerText = '', wasFrenzy = false;
 
@@ -2792,6 +2807,17 @@ const SLEVELS = [
       const p = Math.round(base * mult());
       score += p;
       floatText(it.px, it.py, '+' + p, cls);
+      // Several veggies in one swipe: flat bonus, bigger each time
+      swipeN = now - swipeT < 220 ? swipeN + 1 : 1;
+      swipeT = now;
+      if (swipeN >= 2) {
+        const mb = 15 * (Math.min(swipeN, 5) - 1);
+        score += mb;
+        say((swipeN === 2 ? 'DOUBLE' : swipeN === 3 ? 'TRIPLE' : 'MEGA') + ' CHOP +' + mb, 'gold');
+        floatText(it.px, it.py - 34, '+' + mb, 'gold');
+        sfx.level(Math.min(swipeN, 5));
+        buzz([12, 20, 12]);
+      }
       burst(it.px, it.py, color, type === 'boss' ? 60 : 24, 340, ang);
       splat(it.px, it.py, color, type === 'boss' ? 16 : 8);
       halves(it, ang);
@@ -2825,6 +2851,7 @@ const SLEVELS = [
       try { arena.setPointerCapture(e.pointerId); } catch (x) {}
       const p = pos(e);
       down = true;
+      swipeN = 0;
       lx = p.x;
       ly = p.y;
       lastMoveT = performance.now();
@@ -3035,21 +3062,22 @@ const SLEVELS = [
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      while (trail.length && nowMs - trail[0].t > 260) trail.shift();
+      while (trail.length && nowMs - trail[0].t > 380) trail.shift();
       ctx.lineCap = 'round';
-      ctx.shadowBlur = 14;
-      ctx.shadowColor = fr ? '#ffb400' : '#ffffff';
-      for (let i = 1; i < trail.length; i++) {
-        const a = trail[i - 1], b = trail[i], age = (nowMs - b.t) / 260;
-        if (b.brk) continue;
-        ctx.strokeStyle = (fr ? 'rgba(255,190,40,' : 'rgba(255,255,255,') + (1 - age) + ')';
-        ctx.lineWidth = 7 * (1 - age) + 1;
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
+      ctx.lineJoin = 'round';
+      for (let pass = 0; pass < 2; pass++) { // wide soft glow, then a bright steel core
+        for (let i = 1; i < trail.length; i++) {
+          const a = trail[i - 1], b = trail[i];
+          if (b.brk) continue;
+          const k = 1 - (nowMs - b.t) / 380;
+          ctx.strokeStyle = pass ? 'rgba(255,255,255,' + k + ')' : (fr ? 'rgba(255,170,30,' : 'rgba(150,205,255,') + (k * 0.55) + ')';
+          ctx.lineWidth = (pass ? 3.5 : 14) * k + 0.6;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
       }
-      ctx.shadowBlur = 0;
 
       if (real >= ROUND_MS) { finishRound(); return; }
       raf = requestAnimationFrame(frame);
