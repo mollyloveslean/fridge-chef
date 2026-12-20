@@ -528,7 +528,33 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .smart-finish-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .smart-finish-actions .btn{flex:1 1 190px}
 .smart-action-status{font-size:.85rem;color:var(--muted);margin-top:8px;min-height:1.3em}
-@media(max-width:700px){.smart-entry{align-items:flex-start;flex-direction:column;padding:19px}.smart-entry-actions{width:100%}.smart-entry-actions .btn{flex:1}.smart-recipe{grid-template-columns:94px 1fr;gap:11px}.smart-recipe .photo{height:94px}.smart-recipe-actions .btn{flex:1}.smart-toolbar{align-items:stretch}.smart-search{max-width:none}.smart-add-form{flex-direction:column}.smart-add-form .btn{width:100%}.smart-tabs{display:grid;grid-template-columns:1fr 1fr}.smart-tab{padding:12px 8px}}
+.smart-overview{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin:0 0 18px}
+.pantry-local-note{font-size:.76rem;color:var(--muted);background:var(--bg1);border:1px solid var(--line);padding:7px 10px;border-radius:999px;white-space:nowrap}
+.pantry-form{padding:18px;margin:12px 0 18px}
+.pantry-fields{display:grid;grid-template-columns:2fr 1fr 1fr;gap:13px}
+.pantry-fields label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:.8rem;font-weight:700}
+.pantry-fields input,.pantry-fields select,.pantry-filter{width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg1);color:var(--ink);font:500 .92rem var(--font-body)}
+.pantry-fields input:focus,.pantry-fields select:focus,.pantry-filter:focus{outline:2px solid var(--accent);outline-offset:1px}
+.pantry-name-field{grid-column:span 1}
+.pantry-form-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+.pantry-status{margin-bottom:0}
+.pantry-filter-toolbar{display:flex;gap:10px}
+.pantry-filter{max-width:220px}
+.pantry-list{display:grid;gap:10px;margin:15px 0}
+.pantry-item{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 16px;background:var(--card);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow)}
+.pantry-item.expiring-soon{border-color:rgba(225,151,35,.75);background:linear-gradient(110deg,rgba(255,190,70,.12),var(--card) 60%)}
+.pantry-item.expired{border-color:rgba(190,65,65,.6);background:linear-gradient(110deg,rgba(190,65,65,.1),var(--card) 60%)}
+.pantry-item-main{min-width:0;flex:1}
+.pantry-item-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pantry-item-name{font-weight:800;overflow-wrap:anywhere}
+.pantry-category,.pantry-expiry{display:inline-flex;align-items:center;border-radius:999px;padding:4px 8px;font-size:.7rem;font-weight:800;background:var(--bg1);color:var(--muted)}
+.pantry-expiry.expiring-soon{background:rgba(230,157,35,.18);color:#9b5c00}
+.pantry-expiry.expired{background:rgba(190,65,65,.15);color:#b42332}
+.pantry-item-details{display:flex;gap:12px;flex-wrap:wrap;margin-top:7px;color:var(--muted);font-size:.78rem}
+.pantry-item-quantity{font-weight:800;color:var(--ink)}
+.pantry-item-actions{display:flex;gap:6px;flex:0 0 auto}
+.pantry-item-actions .btn{padding:8px 11px;font-size:.78rem}
+@media(max-width:700px){.smart-entry{align-items:flex-start;flex-direction:column;padding:19px}.smart-entry-actions{width:100%}.smart-entry-actions .btn{flex:1}.smart-recipe{grid-template-columns:94px 1fr;gap:11px}.smart-recipe .photo{height:94px}.smart-recipe-actions .btn{flex:1}.smart-toolbar{align-items:stretch}.smart-search{max-width:none}.smart-add-form{flex-direction:column}.smart-add-form .btn{width:100%}.smart-tabs{display:grid;grid-template-columns:1fr 1fr 1fr}.smart-tab{padding:12px 8px}.pantry-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.pantry-name-field{grid-column:1/-1}.pantry-filter{max-width:none}.pantry-filter-toolbar{flex-direction:column}.pantry-item{align-items:flex-start}.pantry-item-actions{flex-direction:column}.pantry-item-actions .btn{min-width:70px}}
 
 </style>
 <style id="veggie-chop-premium-hud">
@@ -685,14 +711,16 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <div><h2 class='page-title'>Smart Kitchen</h2><p class='muted'>Your saved recipes and everything you need to shop for.</p></div>
       <button class='btn secondary' type='button' data-go='home'>&larr; Back to cooking</button>
     </div>
-    <div class='grid' style='grid-template-columns:repeat(2,minmax(0,1fr));margin:0 0 18px'>
+    <div class='grid smart-overview'>
       <div class='panel'><span class='label'>My cookbook</span><h3 id='smart-cookbook-total' style='font-size:1.8rem'>0 recipes</h3></div>
       <div class='panel'><span class='label'>Shopping list</span><h3 id='smart-shopping-total' style='font-size:1.8rem'>0 items</h3></div>
+      <div class='panel'><span class='label'>Pantry</span><h3 id='smart-pantry-total' style='font-size:1.8rem'>0 items</h3></div>
     </div>
     <p id='smart-sync-status' class='smart-safety-note' aria-live='polite'>Sign in to sync your recipes and shopping list across devices. Guests keep their data on this device.</p>
     <div class='smart-tabs' role='tablist' aria-label='Smart Kitchen sections'>
       <button class='smart-tab active' type='button' data-smart-tab='cookbook' role='tab' aria-selected='true'>&#128218; My cookbook</button>
       <button class='smart-tab' type='button' data-smart-tab='shopping' role='tab' aria-selected='false'>&#128722; Shopping list</button>
+      <button class='smart-tab' type='button' data-smart-tab='pantry' role='tab' aria-selected='false'>&#129730; Pantry</button>
     </div>
     <section id='smart-cookbook-panel'>
       <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Synced across devices when you are signed in. Guests keep a local copy.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
@@ -703,6 +731,30 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <form class='smart-add-form' id='shopping-add-form'><input class='smart-add-input' id='shopping-custom-input' maxlength='90' placeholder='Add an item, e.g. olive oil' aria-label='New shopping item'><button class='btn' type='submit'>Add item</button></form>
       <div id='shopping-list' class='shopping-list'></div>
       <p class='smart-safety-note'>Ingredient amounts are suggestions from the recipe. Check package labels and quantities when shopping, especially for ingredients you need to avoid.</p>
+    </section>
+    <section id='smart-pantry-panel' hidden>
+      <div class='smart-toolbar pantry-toolbar'>
+        <div><h3>My pantry</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Track what you have, when you bought it and when it expires.</p></div>
+        <span class='pantry-local-note'>Saved on this device only</span>
+      </div>
+      <form class='pantry-form panel' id='pantry-form'>
+        <div class='pantry-fields'>
+          <label class='pantry-name-field'>Ingredient name<input id='pantry-name' maxlength='80' required autocomplete='off' placeholder='e.g. Whole milk'></label>
+          <label>Quantity<input id='pantry-quantity' type='number' min='0.01' step='any' required inputmode='decimal' placeholder='e.g. 1'></label>
+          <label>Unit<select id='pantry-unit'><option value='item'>item(s)</option><option value='g'>g</option><option value='kg'>kg</option><option value='ml'>ml</option><option value='l'>l</option><option value='pack'>pack(s)</option><option value='can'>can(s)</option><option value='bottle'>bottle(s)</option><option value='cup'>cup(s)</option><option value='tbsp'>tbsp</option><option value='tsp'>tsp</option></select></label>
+          <label>Category<select id='pantry-category'><option value='produce'>Fruit &amp; vegetables</option><option value='dairy'>Dairy &amp; eggs</option><option value='meat'>Meat &amp; fish</option><option value='grains'>Grains &amp; pasta</option><option value='canned'>Canned &amp; jars</option><option value='frozen'>Frozen</option><option value='bakery'>Bakery</option><option value='condiments'>Spices &amp; condiments</option><option value='other'>Other</option></select></label>
+          <label>Bought on<input id='pantry-purchased' type='date' required></label>
+          <label>Expires on <span class='muted'>(optional)</span><input id='pantry-expires' type='date'></label>
+        </div>
+        <div class='pantry-form-actions'><button class='btn' id='pantry-save' type='submit'>Add ingredient</button><button class='btn secondary' id='pantry-cancel' type='button' hidden>Cancel edit</button></div>
+        <p class='smart-action-status pantry-status' id='pantry-status' role='status' aria-live='polite'>Pantry changes stay in this browser. Cloud sync is not enabled yet.</p>
+      </form>
+      <div class='smart-toolbar pantry-filter-toolbar'>
+        <input class='smart-search' id='pantry-search' type='search' placeholder='Search pantry' aria-label='Search pantry ingredients'>
+        <select class='pantry-filter' id='pantry-category-filter' aria-label='Filter pantry by category'><option value='all'>All categories</option><option value='produce'>Fruit &amp; vegetables</option><option value='dairy'>Dairy &amp; eggs</option><option value='meat'>Meat &amp; fish</option><option value='grains'>Grains &amp; pasta</option><option value='canned'>Canned &amp; jars</option><option value='frozen'>Frozen</option><option value='bakery'>Bakery</option><option value='condiments'>Spices &amp; condiments</option><option value='other'>Other</option></select>
+      </div>
+      <div class='pantry-list' id='pantry-list'></div>
+      <p class='smart-safety-note'>Expiration reminders are based on the dates you enter. Always check the food itself and follow package storage instructions.</p>
     </section>
   </section>
 
@@ -3267,8 +3319,10 @@ const SLEVELS = [
   const COOKBOOK_KEY = 'fridgechef_cookbook_v1';
   const SHOPPING_KEY = 'fridgechef_shopping_list_v1';
   const DELETED_KEY = 'fridgechef_smart_kitchen_deleted_v1';
+  const PANTRY_KEY = 'fridgechef_pantry_v1';
   const byId = id => document.getElementById(id);
   let activePanel = 'cookbook';
+  let pantryEditingId = null;
 
   const readArray = key => {
     try {
@@ -3296,6 +3350,16 @@ const SLEVELS = [
   const cookbook = () => readArray(COOKBOOK_KEY);
   const shopping = () => readArray(SHOPPING_KEY);
   const deletedItems = () => readArray(DELETED_KEY);
+  const pantry = () => readArray(PANTRY_KEY);
+  const writePantry = items => {
+    try {
+      localStorage.setItem(PANTRY_KEY, JSON.stringify(items));
+      return true;
+    } catch (error) {
+      setPantryStatus('Could not save your pantry. Browser storage may be full or unavailable.');
+      return false;
+    }
+  };
   const normalize = value => String(value || '').trim().toLocaleLowerCase();
 
   const escapeText = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -3586,6 +3650,8 @@ const SLEVELS = [
     if (byId('home-shopping-count')) byId('home-shopping-count').textContent = items;
     if (byId('smart-cookbook-total')) byId('smart-cookbook-total').textContent = recipes + (recipes === 1 ? ' recipe' : ' recipes');
     if (byId('smart-shopping-total')) byId('smart-shopping-total').textContent = items + (items === 1 ? ' item' : ' items');
+    if (byId('smart-pantry-total')) byId('smart-pantry-total').textContent = pantry().length + (pantry().length === 1 ? ' item' : ' items');
+    if (byId('smart-pantry-count')) byId('smart-pantry-count').textContent = pantry().length;
     const saveButton = byId('save-finish-recipe');
     if (saveButton && typeof currentDish !== 'undefined' && currentDish) saveButton.textContent = isSaved(currentDish) ? '✓ Saved to cookbook' : '♡ Save to cookbook';
   }
@@ -3727,17 +3793,255 @@ const SLEVELS = [
     });
   }
 
+
+  // ---------- device-local pantry (PR1: deliberately no cloud writes) ----------
+  const PANTRY_CATEGORIES = {
+    produce: 'Fruit & vegetables', dairy: 'Dairy & eggs', meat: 'Meat & fish',
+    grains: 'Grains & pasta', canned: 'Canned & jars', frozen: 'Frozen',
+    bakery: 'Bakery', condiments: 'Spices & condiments', other: 'Other'
+  };
+  const PANTRY_UNITS = ['item', 'g', 'kg', 'ml', 'l', 'pack', 'can', 'bottle', 'cup', 'tbsp', 'tsp'];
+
+  function setPantryStatus(message) {
+    const el = byId('pantry-status');
+    if (el) el.textContent = message || '';
+  }
+
+  function localDateValue(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return year + '-' + month + '-' + day;
+  }
+
+  function validPantryDate(value) {
+    if (!value) return true;
+    const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+    if (!match) return false;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return date.getFullYear() === Number(match[1]) &&
+      date.getMonth() === Number(match[2]) - 1 &&
+      date.getDate() === Number(match[3]);
+  }
+
+  function pantryDayNumber(value) {
+    if (!validPantryDate(value) || !value) return NaN;
+    const parts = value.split('-').map(Number);
+    return Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+  }
+
+  function formatPantryDate(value) {
+    if (!validPantryDate(value) || !value) return '';
+    const parts = value.split('-').map(Number);
+    return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+      .format(new Date(parts[0], parts[1] - 1, parts[2]));
+  }
+
+  function pantryExpiryInfo(value) {
+    if (!value) return { className: 'no-expiry', label: 'No expiry date' };
+    const difference = pantryDayNumber(value) - pantryDayNumber(localDateValue());
+    if (!Number.isFinite(difference)) return { className: 'no-expiry', label: 'Expiry date unavailable' };
+    if (difference < 0) {
+      const days = Math.abs(difference);
+      return { className: 'expired', label: 'Expired ' + days + (days === 1 ? ' day ago' : ' days ago') };
+    }
+    if (difference === 0) return { className: 'expiring-soon', label: 'Expires today' };
+    if (difference <= 7) return { className: 'expiring-soon', label: 'Expires in ' + difference + (difference === 1 ? ' day' : ' days') };
+    return { className: 'fresh', label: 'Expires ' + formatPantryDate(value) };
+  }
+
+  function resetPantryForm() {
+    const form = byId('pantry-form');
+    if (form) form.reset();
+    const purchased = byId('pantry-purchased');
+    if (purchased) purchased.value = localDateValue();
+    pantryEditingId = null;
+    if (byId('pantry-save')) byId('pantry-save').textContent = 'Add ingredient';
+    if (byId('pantry-cancel')) byId('pantry-cancel').hidden = true;
+  }
+
+  function editPantryItem(item) {
+    if (!item) return;
+    setSmartTab('pantry');
+    pantryEditingId = item.id;
+    byId('pantry-name').value = item.name || '';
+    byId('pantry-quantity').value = String(item.quantity ?? '');
+    byId('pantry-unit').value = PANTRY_UNITS.includes(item.unit) ? item.unit : 'item';
+    byId('pantry-category').value = Object.prototype.hasOwnProperty.call(PANTRY_CATEGORIES, item.category) ? item.category : 'other';
+    byId('pantry-purchased').value = item.purchasedAt || localDateValue();
+    byId('pantry-expires').value = item.expiresAt || '';
+    byId('pantry-save').textContent = 'Save changes';
+    byId('pantry-cancel').hidden = false;
+    byId('pantry-name').focus();
+    setPantryStatus('Editing ' + item.name + '. Save changes or cancel.');
+  }
+
+  function renderPantry() {
+    const box = byId('pantry-list');
+    if (!box) return;
+    const allItems = pantry();
+    if (byId('smart-pantry-total')) byId('smart-pantry-total').textContent =
+      allItems.length + (allItems.length === 1 ? ' item' : ' items');
+
+    const query = normalize(byId('pantry-search')?.value);
+    const category = byId('pantry-category-filter')?.value || 'all';
+    const items = allItems
+      .filter(item => (!query || normalize(item.name).includes(query)) &&
+        (category === 'all' || item.category === category))
+      .sort((a, b) => {
+        const aDate = a.expiresAt ? pantryDayNumber(a.expiresAt) : Number.MAX_SAFE_INTEGER;
+        const bDate = b.expiresAt ? pantryDayNumber(b.expiresAt) : Number.MAX_SAFE_INTEGER;
+        return aDate - bDate || String(a.name || '').localeCompare(String(b.name || ''));
+      });
+
+    box.innerHTML = '';
+    if (!items.length) {
+      box.appendChild(emptyState(
+        allItems.length ? 'No matching ingredients' : 'Your pantry is empty',
+        allItems.length ? 'Try another search or category.' : 'Add what you have at home. You can track quantities and expiry dates for each item.'
+      ));
+      return;
+    }
+
+    items.forEach(item => {
+      const status = pantryExpiryInfo(item.expiresAt);
+      const row = document.createElement('article');
+      row.className = 'pantry-item' + (status.className === 'expired' ? ' expired' :
+        status.className === 'expiring-soon' ? ' expiring-soon' : '');
+
+      const main = document.createElement('div');
+      main.className = 'pantry-item-main';
+      const head = document.createElement('div');
+      head.className = 'pantry-item-head';
+
+      const name = document.createElement('span');
+      name.className = 'pantry-item-name';
+      name.textContent = item.name || 'Ingredient';
+      const categoryBadge = document.createElement('span');
+      categoryBadge.className = 'pantry-category';
+      categoryBadge.textContent = PANTRY_CATEGORIES[item.category] || PANTRY_CATEGORIES.other;
+      const expiryBadge = document.createElement('span');
+      expiryBadge.className = 'pantry-expiry ' + status.className;
+      expiryBadge.textContent = status.label;
+      head.append(name, categoryBadge, expiryBadge);
+
+      const details = document.createElement('div');
+      details.className = 'pantry-item-details';
+      const quantity = document.createElement('span');
+      quantity.className = 'pantry-item-quantity';
+      const amount = Number(item.quantity);
+      quantity.textContent = (Number.isFinite(amount) ? new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(amount) : item.quantity) +
+        ' ' + (item.unit || 'item');
+      const purchased = document.createElement('span');
+      purchased.textContent = 'Bought ' + (formatPantryDate(item.purchasedAt) || 'date not set');
+      details.append(quantity, purchased);
+      if (item.expiresAt) {
+        const expiry = document.createElement('span');
+        expiry.textContent = 'Expires ' + formatPantryDate(item.expiresAt);
+        details.appendChild(expiry);
+      }
+      main.append(head, details);
+
+      const actions = document.createElement('div');
+      actions.className = 'pantry-item-actions';
+      const edit = document.createElement('button');
+      edit.className = 'btn secondary';
+      edit.type = 'button';
+      edit.textContent = 'Edit';
+      edit.setAttribute('aria-label', 'Edit ' + item.name);
+      edit.addEventListener('click', () => editPantryItem(item));
+
+      const remove = document.createElement('button');
+      remove.className = 'btn secondary';
+      remove.type = 'button';
+      remove.textContent = 'Delete';
+      remove.setAttribute('aria-label', 'Delete ' + item.name);
+      remove.addEventListener('click', () => {
+        if (!window.confirm('Remove ' + item.name + ' from your pantry?')) return;
+        if (writePantry(pantry().filter(entry => entry.id !== item.id))) {
+          if (pantryEditingId === item.id) resetPantryForm();
+          renderPantry();
+          updateCounts();
+          setPantryStatus(item.name + ' removed. Saved on this device.');
+        }
+      });
+
+      actions.append(edit, remove);
+      row.append(main, actions);
+      box.appendChild(row);
+    });
+  }
+
+  byId('pantry-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = String(byId('pantry-name').value || '').trim();
+    const quantity = Number(byId('pantry-quantity').value);
+    const unit = byId('pantry-unit').value;
+    const category = byId('pantry-category').value;
+    const purchasedAt = byId('pantry-purchased').value;
+    const expiresAt = byId('pantry-expires').value;
+
+    if (!name) { setPantryStatus('Enter an ingredient name.'); byId('pantry-name').focus(); return; }
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setPantryStatus('Enter a quantity greater than zero.');
+      byId('pantry-quantity').focus();
+      return;
+    }
+    if (!PANTRY_UNITS.includes(unit) || !Object.prototype.hasOwnProperty.call(PANTRY_CATEGORIES, category)) {
+      setPantryStatus('Choose a valid unit and category.');
+      return;
+    }
+    if (!validPantryDate(purchasedAt) || !purchasedAt || !validPantryDate(expiresAt)) {
+      setPantryStatus('Check the purchase and expiry dates.');
+      return;
+    }
+    if (expiresAt && pantryDayNumber(expiresAt) < pantryDayNumber(purchasedAt)) {
+      setPantryStatus('Expiry date cannot be earlier than the purchase date.');
+      byId('pantry-expires').focus();
+      return;
+    }
+
+    const current = pantry();
+    const previous = current.find(item => item.id === pantryEditingId);
+    const entry = {
+      id: previous ? previous.id : (window.crypto && typeof window.crypto.randomUUID === 'function'
+        ? window.crypto.randomUUID()
+        : String(Date.now()) + '-' + Math.random().toString(16).slice(2)),
+      name, quantity, unit, category, purchasedAt, expiresAt,
+      createdAt: previous ? previous.createdAt : new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    const next = previous
+      ? current.map(item => item.id === pantryEditingId ? entry : item)
+      : [entry, ...current];
+
+    if (!writePantry(next)) return;
+    resetPantryForm();
+    renderPantry();
+    updateCounts();
+    setPantryStatus(previous ? 'Changes saved on this device.' : name + ' added to your pantry on this device.');
+  });
+
+  byId('pantry-cancel')?.addEventListener('click', () => {
+    resetPantryForm();
+    setPantryStatus('Edit cancelled.');
+  });
+  byId('pantry-search')?.addEventListener('input', renderPantry);
+  byId('pantry-category-filter')?.addEventListener('change', renderPantry);
+
   function renderSmartKitchen() {
     updateCounts();
     renderCookbook();
     renderShopping();
+    renderPantry();
     setSmartTab(activePanel);
   }
   function setSmartTab(tab) {
-    activePanel = tab === 'shopping' ? 'shopping' : 'cookbook';
-    const cook = byId('smart-cookbook-panel'), shop = byId('smart-shopping-panel');
+    activePanel = tab === 'shopping' || tab === 'pantry' ? tab : 'cookbook';
+    const cook = byId('smart-cookbook-panel'), shop = byId('smart-shopping-panel'), pantryPanel = byId('smart-pantry-panel');
     if (cook) cook.hidden = activePanel !== 'cookbook';
     if (shop) shop.hidden = activePanel !== 'shopping';
+    if (pantryPanel) pantryPanel.hidden = activePanel !== 'pantry';
     document.querySelectorAll('[data-smart-tab]').forEach(button => {
       const on = button.dataset.smartTab === activePanel;
       button.classList.toggle('active', on);
@@ -3774,8 +4078,11 @@ const SLEVELS = [
   byId('smart-finish-status')?.addEventListener('click', () => {});
   window.addEventListener('storage', event => {
     if (event.key === COOKBOOK_KEY || event.key === SHOPPING_KEY) { updateCounts(); renderCookbook(); renderShopping(); }
+    if (event.key === PANTRY_KEY || event.key === null) { renderPantry(); updateCounts(); }
   });
 
+  const pantryPurchasedInput = byId('pantry-purchased');
+  if (pantryPurchasedInput) pantryPurchasedInput.value = localDateValue();
   updateCounts();
 })();
 </script>
