@@ -708,7 +708,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
   <!-- Smart Kitchen -->
   <section id='smart-kitchen' class='screen'>
     <div class='page-head'>
-      <div><h2 class='page-title'>Smart Kitchen</h2><p class='muted'>Your saved recipes and everything you need to shop for.</p></div>
+      <div><h2 class='page-title'>Smart Kitchen</h2><p class='muted'>Your saved recipes, shopping list and pantry inventory.</p></div>
       <button class='btn secondary' type='button' data-go='home'>&larr; Back to cooking</button>
     </div>
     <div class='grid smart-overview'>
@@ -716,7 +716,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <div class='panel'><span class='label'>Shopping list</span><h3 id='smart-shopping-total' style='font-size:1.8rem'>0 items</h3></div>
       <div class='panel'><span class='label'>Pantry</span><h3 id='smart-pantry-total' style='font-size:1.8rem'>0 items</h3></div>
     </div>
-    <p id='smart-sync-status' class='smart-safety-note' aria-live='polite'>Sign in to sync your recipes and shopping list across devices. Guests keep their data on this device.</p>
+    <p id='smart-sync-status' class='smart-safety-note' aria-live='polite'>Sign in to sync your recipes, shopping list and pantry across devices. Guests keep their data on this device.</p>
     <div class='smart-tabs' role='tablist' aria-label='Smart Kitchen sections'>
       <button class='smart-tab active' type='button' data-smart-tab='cookbook' role='tab' aria-selected='true'>&#128218; My cookbook</button>
       <button class='smart-tab' type='button' data-smart-tab='shopping' role='tab' aria-selected='false'>&#128722; Shopping list</button>
@@ -735,7 +735,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
     <section id='smart-pantry-panel' hidden>
       <div class='smart-toolbar pantry-toolbar'>
         <div><h3>My pantry</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Track what you have, when you bought it and when it expires.</p></div>
-        <span class='pantry-local-note'>Saved on this device only</span>
+        <span class='pantry-local-note'>Local copy · syncs when signed in</span>
       </div>
       <form class='pantry-form panel' id='pantry-form'>
         <div class='pantry-fields'>
@@ -747,7 +747,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
           <label>Expires on <span class='muted'>(optional)</span><input id='pantry-expires' type='date'></label>
         </div>
         <div class='pantry-form-actions'><button class='btn' id='pantry-save' type='submit'>Add ingredient</button><button class='btn secondary' id='pantry-cancel' type='button' hidden>Cancel edit</button></div>
-        <p class='smart-action-status pantry-status' id='pantry-status' role='status' aria-live='polite'>Pantry changes stay in this browser. Cloud sync is not enabled yet.</p>
+        <p class='smart-action-status pantry-status' id='pantry-status' role='status' aria-live='polite'>Pantry changes are saved here and synced to your account when you are signed in.</p>
       </form>
       <div class='smart-toolbar pantry-filter-toolbar'>
         <input class='smart-search' id='pantry-search' type='search' placeholder='Search pantry' aria-label='Search pantry ingredients'>
@@ -3313,7 +3313,7 @@ const SLEVELS = [
 </script>
 
 <script>
-// ===== Smart Kitchen: device-local cookbook and shopping list =====
+// ===== Smart Kitchen: local cookbook, shopping list and pantry with cloud sync =====
 (() => {
   'use strict';
   const COOKBOOK_KEY = 'fridgechef_cookbook_v1';
@@ -3354,6 +3354,7 @@ const SLEVELS = [
   const writePantry = items => {
     try {
       localStorage.setItem(PANTRY_KEY, JSON.stringify(items));
+      if (!applyingCloudData) scheduleCloudSync();
       return true;
     } catch (error) {
       setPantryStatus('Could not save your pantry. Browser storage may be full or unavailable.');
@@ -3443,6 +3444,25 @@ const SLEVELS = [
     return applyTombstones([...merged.values()], 'shopping', tombstones, item => item.updated_at || item.added_at);
   }
 
+  // Pantry records merge by immutable item id, never by name: two lots of the
+  // same ingredient can have different quantities and expiry dates. A deletedAt
+  // marker stays inside the pantry row so older clients cannot erase it by
+  // rewriting the legacy deleted_items array.
+  function mergePantry(localItems, cloudItems) {
+    const merged = new Map();
+    [...(cloudItems || []), ...(localItems || [])].forEach(item => {
+      if (!item || !item.id || !item.name) return;
+      const key = String(item.id);
+      const previous = merged.get(key);
+      const stamp = Date.parse(item.updatedAt || item.createdAt || 0) || 0;
+      const previousStamp = previous ? (Date.parse(previous.updatedAt || previous.createdAt || 0) || 0) : -1;
+      if (!previous || stamp >= previousStamp) merged.set(key, item);
+    });
+    return [...merged.values()].sort((a, b) =>
+      (Date.parse(b.updatedAt || b.createdAt || 0) || 0) - (Date.parse(a.updatedAt || a.createdAt || 0) || 0)
+    );
+  }
+
   async function saveCloudData() {
     const client = window.FC && window.FC.sb;
     const userId = cloudUserId;
@@ -3452,7 +3472,7 @@ const SLEVELS = [
     // If another device wins the race, reload and merge instead of overwriting it.
     for (let attempt = 0; attempt < 5; attempt++) {
       const { data: remote, error: readError } = await client.from('smart_kitchen_data')
-        .select('cookbook, shopping_list, deleted_items, updated_at')
+        .select('cookbook, shopping_list, deleted_items, pantry, updated_at')
         .eq('user_id', userId).maybeSingle();
       if (userId !== cloudUserId) return false;
       if (readError) {
@@ -3463,12 +3483,14 @@ const SLEVELS = [
       const tombstones = mergeTombstones(deletedItems(), remote && remote.deleted_items);
       const mergedCookbook = mergeCookbook(cookbook(), remote && remote.cookbook, tombstones);
       const mergedShopping = mergeShopping(shopping(), remote && remote.shopping_list, tombstones);
+      const mergedPantry = mergePantry(pantry(), remote && remote.pantry);
       applyingCloudData = true;
       const localCookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
       const localShoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+      const localPantrySaved = writePantry(mergedPantry);
       const localDeletionsSaved = writeTombstones(tombstones);
       applyingCloudData = false;
-      if (!localCookbookSaved || !localShoppingSaved || !localDeletionsSaved) return false;
+      if (!localCookbookSaved || !localShoppingSaved || !localPantrySaved || !localDeletionsSaved) return false;
 
       const nextStamp = Math.max(Date.now(), (Date.parse(remote && remote.updated_at) || 0) + 1);
       const payload = {
@@ -3476,6 +3498,7 @@ const SLEVELS = [
         cookbook: mergedCookbook,
         shopping_list: mergedShopping,
         deleted_items: tombstones,
+        pantry: mergedPantry,
         updated_at: new Date(nextStamp).toISOString()
       };
 
@@ -3499,6 +3522,7 @@ const SLEVELS = [
       updateCounts();
       renderCookbook();
       renderShopping();
+      renderPantry();
       syncMessage('Synced to your account.');
       return true;
     }
@@ -3524,7 +3548,7 @@ const SLEVELS = [
     cloudReady = false;
     cloudUserId = user && user.id ? user.id : null;
     if (!cloudUserId) {
-      syncMessage('Sign in to sync your recipes and shopping list across devices. Guests keep a local copy.');
+      syncMessage('Sign in to sync your recipes, shopping list and pantry across devices. Guests keep a local copy.');
       return;
     }
     const client = window.FC && window.FC.sb;
@@ -3538,7 +3562,7 @@ const SLEVELS = [
     const userId = cloudUserId;
     const { data, error } = await client
       .from('smart_kitchen_data')
-      .select('cookbook, shopping_list, deleted_items')
+      .select('cookbook, shopping_list, deleted_items, pantry')
       .eq('user_id', userId)
       .maybeSingle();
 
@@ -3552,12 +3576,14 @@ const SLEVELS = [
     const mergedDeletions = mergeTombstones(deletedItems(), data && data.deleted_items);
     const mergedCookbook = mergeCookbook(cookbook(), data && data.cookbook, mergedDeletions);
     const mergedShopping = mergeShopping(shopping(), data && data.shopping_list, mergedDeletions);
+    const mergedPantry = mergePantry(pantry(), data && data.pantry);
     applyingCloudData = true;
     const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
     const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    const pantrySaved = writePantry(mergedPantry);
     const deletionsSaved = writeTombstones(mergedDeletions);
     applyingCloudData = false;
-    if (!cookbookSaved || !shoppingSaved || !deletionsSaved) {
+    if (!cookbookSaved || !shoppingSaved || !pantrySaved || !deletionsSaved) {
       cloudUserId = null;
       syncMessage('Device storage is unavailable. Cloud sync was not started.');
       return;
@@ -3576,6 +3602,7 @@ const SLEVELS = [
     updateCounts();
     renderCookbook();
     renderShopping();
+    renderPantry();
   }
 
   async function refreshCloudData() {
@@ -3588,7 +3615,7 @@ const SLEVELS = [
 
     // Read the remote snapshot first so a stale device cannot overwrite newer cloud data.
     const { data, error } = await client.from('smart_kitchen_data')
-      .select('cookbook, shopping_list, deleted_items').eq('user_id', userId).maybeSingle();
+      .select('cookbook, shopping_list, deleted_items, pantry').eq('user_id', userId).maybeSingle();
     if (error || userId !== cloudUserId || !data) {
       if (error) syncMessage('Could not refresh from cloud. Your device copy is unchanged.');
       return;
@@ -3597,13 +3624,15 @@ const SLEVELS = [
     const mergedDeletions = mergeTombstones(deletedItems(), Array.isArray(data.deleted_items) ? data.deleted_items : []);
     const mergedCookbook = mergeCookbook(cookbook(), Array.isArray(data.cookbook) ? data.cookbook : [], mergedDeletions);
     const mergedShopping = mergeShopping(shopping(), Array.isArray(data.shopping_list) ? data.shopping_list : [], mergedDeletions);
+    const mergedPantry = mergePantry(pantry(), Array.isArray(data.pantry) ? data.pantry : []);
 
     applyingCloudData = true;
     const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
     const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    const pantrySaved = writePantry(mergedPantry);
     const deletionsSaved = writeTombstones(mergedDeletions);
     applyingCloudData = false;
-    if (!cookbookSaved || !shoppingSaved || !deletionsSaved || userId !== cloudUserId) return;
+    if (!cookbookSaved || !shoppingSaved || !pantrySaved || !deletionsSaved || userId !== cloudUserId) return;
 
     const saved = await saveCloudData();
     if (userId !== cloudUserId) return;
@@ -3615,6 +3644,7 @@ const SLEVELS = [
     updateCounts();
     renderCookbook();
     renderShopping();
+    renderPantry();
     syncMessage('Up to date with your account.');
   }
 
@@ -3650,8 +3680,9 @@ const SLEVELS = [
     if (byId('home-shopping-count')) byId('home-shopping-count').textContent = items;
     if (byId('smart-cookbook-total')) byId('smart-cookbook-total').textContent = recipes + (recipes === 1 ? ' recipe' : ' recipes');
     if (byId('smart-shopping-total')) byId('smart-shopping-total').textContent = items + (items === 1 ? ' item' : ' items');
-    if (byId('smart-pantry-total')) byId('smart-pantry-total').textContent = pantry().length + (pantry().length === 1 ? ' item' : ' items');
-    if (byId('smart-pantry-count')) byId('smart-pantry-count').textContent = pantry().length;
+    const activePantryCount = pantry().filter(item => item && !item.deletedAt).length;
+    if (byId('smart-pantry-total')) byId('smart-pantry-total').textContent = activePantryCount + (activePantryCount === 1 ? ' item' : ' items');
+    if (byId('smart-pantry-count')) byId('smart-pantry-count').textContent = activePantryCount;
     const saveButton = byId('save-finish-recipe');
     if (saveButton && typeof currentDish !== 'undefined' && currentDish) saveButton.textContent = isSaved(currentDish) ? '✓ Saved to cookbook' : '♡ Save to cookbook';
   }
@@ -3794,7 +3825,7 @@ const SLEVELS = [
   }
 
 
-  // ---------- device-local pantry (PR1: deliberately no cloud writes) ----------
+  // ---------- Smart Pantry: local inventory with authenticated cloud sync ----------
   const PANTRY_CATEGORIES = {
     produce: 'Fruit & vegetables', dairy: 'Dairy & eggs', meat: 'Meat & fish',
     grains: 'Grains & pasta', canned: 'Canned & jars', frozen: 'Frozen',
@@ -3879,7 +3910,7 @@ const SLEVELS = [
   function renderPantry() {
     const box = byId('pantry-list');
     if (!box) return;
-    const allItems = pantry();
+    const allItems = pantry().filter(item => item && !item.deletedAt);
     if (byId('smart-pantry-total')) byId('smart-pantry-total').textContent =
       allItems.length + (allItems.length === 1 ? ' item' : ' items');
 
@@ -3958,11 +3989,15 @@ const SLEVELS = [
       remove.setAttribute('aria-label', 'Delete ' + item.name);
       remove.addEventListener('click', () => {
         if (!window.confirm('Remove ' + item.name + ' from your pantry?')) return;
-        if (writePantry(pantry().filter(entry => entry.id !== item.id))) {
+        const deletedAt = new Date().toISOString();
+        const next = pantry().map(entry => entry.id === item.id
+          ? { ...entry, deletedAt, updatedAt: deletedAt }
+          : entry);
+        if (writePantry(next)) {
           if (pantryEditingId === item.id) resetPantryForm();
           renderPantry();
           updateCounts();
-          setPantryStatus(item.name + ' removed. Saved on this device.');
+          setPantryStatus(item.name + ' removed. Synced when you are signed in.');
         }
       });
 
