@@ -3313,7 +3313,7 @@ const SLEVELS = [
 </script>
 
 <script>
-// ===== Smart Kitchen: device-local cookbook and shopping list =====
+// ===== Smart Kitchen: local cookbook, shopping list and pantry with cloud sync =====
 (() => {
   'use strict';
   const COOKBOOK_KEY = 'fridgechef_cookbook_v1';
@@ -3548,7 +3548,7 @@ const SLEVELS = [
     cloudReady = false;
     cloudUserId = user && user.id ? user.id : null;
     if (!cloudUserId) {
-      syncMessage('Sign in to sync your recipes and shopping list across devices. Guests keep a local copy.');
+      syncMessage('Sign in to sync your recipes, shopping list and pantry across devices. Guests keep a local copy.');
       return;
     }
     const client = window.FC && window.FC.sb;
@@ -3825,7 +3825,7 @@ const SLEVELS = [
   }
 
 
-  // ---------- device-local pantry (PR1: deliberately no cloud writes) ----------
+  // ---------- Smart Pantry: local inventory with authenticated cloud sync ----------
   const PANTRY_CATEGORIES = {
     produce: 'Fruit & vegetables', dairy: 'Dairy & eggs', meat: 'Meat & fish',
     grains: 'Grains & pasta', canned: 'Canned & jars', frozen: 'Frozen',
