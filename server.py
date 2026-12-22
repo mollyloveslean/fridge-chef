@@ -257,7 +257,7 @@ def clean_pantry_for_prompt(raw_items):
         quantity = item.get('quantity')
         if quantity is not None:
             if (isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or
-                    not math.isfinite(float(quantity)) or quantity <= 0 or quantity > 100000):
+                    quantity <= 0 or quantity > 100000 or not math.isfinite(float(quantity)):
                 raise ValueError('Pantry quantities must be positive numbers.')
         unit = item.get('unit', '')
         if not isinstance(unit, str) or len(unit) > 20:
@@ -381,8 +381,8 @@ def validate_pantry_recipe_response(data):
             amount = ingredient.get('amount')
             unit = ingredient.get('unit')
             if (not ingredient_name or isinstance(amount, bool) or
-                    not isinstance(amount, (int, float)) or not math.isfinite(float(amount)) or
-                    amount <= 0 or amount > 100000 or not isinstance(unit, str) or
+                    not isinstance(amount, (int, float)) or amount <= 0 or amount > 100000 or
+                    not math.isfinite(float(amount)) or not isinstance(unit, str) or
                     unit not in PANTRY_RECIPE_UNITS):
                 valid_ingredients = False
                 break
