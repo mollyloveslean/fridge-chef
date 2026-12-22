@@ -902,6 +902,7 @@ def test_guest_writes_wait_for_the_same_lock_as_claims_and_are_included_afterwar
                    !pantry.some(x => x.name === 'UnsubmittedDraft') &&
                    shopping.some(x => x.name === 'QueuedShoppingItem');
         }""")
+        assert guest_tab.input_value('#pantry-name') == 'UnsubmittedDraft', 'a newer unsaved draft must not be cleared by the queued save'
 
         # The account's import now sees both completed guest edits; neither can be overwritten by stale arrays.
         session(lock_holder, A)

@@ -4508,7 +4508,13 @@ const SLEVELS = [
         : [entry, ...current];
 
       if (!writePantry(next)) return false;
-      if (pantryEditingId === editingId) resetPantryForm();
+      const formStillMatches = byId('pantry-name').value.trim() === name &&
+        Number(byId('pantry-quantity').value) === quantity &&
+        byId('pantry-unit').value === unit &&
+        byId('pantry-category').value === category &&
+        byId('pantry-purchased').value === purchasedAt &&
+        byId('pantry-expires').value === expiresAt;
+      if (pantryEditingId === editingId && formStillMatches) resetPantryForm();
       renderPantry();
       updateCounts();
       setPantryStatus(previous ? 'Changes saved on this device.' : name + ' added to your pantry on this device.');
