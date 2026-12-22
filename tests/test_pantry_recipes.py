@@ -198,6 +198,39 @@ def test_validator_rejects_invalid_units_and_unsafe_amount_values():
         server.validate_pantry_recipe_response({'dishes': [bad_amount]})
 
 
+def test_validator_skips_invalid_entries_and_returns_up_to_three_valid_recipes():
+    dishes = server.validate_pantry_recipe_response({
+        'dishes': [None, {'name': 'Malformed'}, *[copy.deepcopy(VALID_DISH) for _ in range(4)]]
+    })
+    assert len(dishes) == 3
+    assert all(dish['name'] == 'Tomato pasta' for dish in dishes)
+
+
+def test_endpoint_returns_empty_dishes_when_model_cannot_make_a_recipe(client, monkeypatch):
+    monkeypatch.setattr(server, 'ask_ai_text', lambda _prompt: {'dishes': []})
+    response = client.post('/pantry-recipes', json=request_payload())
+    assert response.status_code == 200
+    assert response.get_json() == {'dishes': []}
+
+
+def test_text_helper_caps_output_tokens_and_falls_back_from_oversized_response(monkeypatch):
+    calls = []
+    class FakeModels:
+        def generate_content(self, **kwargs):
+            calls.append(kwargs)
+            if kwargs['model'] == 'oversized-model':
+                return SimpleNamespace(text='x' * 100001)
+            return SimpleNamespace(text='{"dishes": []}')
+    monkeypatch.setattr(server, 'client', SimpleNamespace(models=FakeModels()))
+    monkeypatch.setattr(server, 'MODELS', ['oversized-model', 'fallback-model'])
+
+    result = server.ask_ai_text('make recipes')
+
+    assert result == {'dishes': []}
+    assert [call['model'] for call in calls] == ['oversized-model', 'fallback-model']
+    assert calls[0]['config'].max_output_tokens == 4096
+
+
 def test_text_helper_calls_gemini_without_image_parts(monkeypatch):
     calls = []
     class FakeModels:
