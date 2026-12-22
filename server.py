@@ -257,7 +257,7 @@ def clean_pantry_for_prompt(raw_items):
         quantity = item.get('quantity')
         if quantity is not None:
             if (isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or
-                    quantity <= 0 or quantity > 100000 or not math.isfinite(float(quantity)):
+                    quantity <= 0 or quantity > 100000 or not math.isfinite(float(quantity))):
                 raise ValueError('Pantry quantities must be positive numbers.')
         unit = item.get('unit', '')
         if not isinstance(unit, str) or len(unit) > 20:
