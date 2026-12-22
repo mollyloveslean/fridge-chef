@@ -1,0 +1,50 @@
+name: PR3 backend and account-isolation tests
+
+on:
+  push:
+    branches:
+      - feature/pr3-pantry-recipes-backend
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'server.py'
+      - 'tests/test_pantry_recipes.py'
+      - 'tests/test_account_isolation.py'
+      - 'index.html'
+      - '.github/workflows/pr3-backend-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr3-backend-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-and-browser-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GEMINI_API_KEY: test-key
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest playwright
+
+      - name: Install Chromium for browser tests
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run pantry API and account-isolation suites
+        run: python -m pytest tests/test_pantry_recipes.py tests/test_account_isolation.py -q
