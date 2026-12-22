@@ -11,7 +11,8 @@ from google.genai import types
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024  # 8 MB upload limit
 
-client = genai.Client(api_key=os.environ['GEMINI_API_KEY'])
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
+client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 # Models in the order they are tried. The biggest free daily limits come first.
 # Check each name in AI Studio and fix it here if it is not exactly right.
@@ -260,6 +261,8 @@ def analyze():
     photo = request.files.get('photo')
     if photo is None:
         return jsonify({'error': 'No photo received.'}), 400
+    if client is None:
+        return jsonify({'error': 'Photo analysis is disabled on this QA preview.'}), 503
 
     ip = (request.headers.get('X-Forwarded-For') or request.remote_addr or 'unknown').split(',')[0].strip()
     if visitor_is_over_limit(ip):
