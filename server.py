@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 import time
@@ -25,8 +26,8 @@ DEFAULT_MODELS = [
 ]
 MODELS = [m.strip() for m in os.environ.get('GEMINI_MODELS', ','.join(DEFAULT_MODELS)).split(',') if m.strip()]
 
-MAX_PER_HOUR = 12   # photos per visitor per hour
-DAILY_LIMIT = 400   # photos for the whole app per day
+MAX_PER_HOUR = 12   # AI requests per visitor per hour
+DAILY_LIMIT = 400   # AI requests for the whole app per day
 ALLOWED_TYPES = {'image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'}
 
 DIETARY_STYLES = {'none', 'vegetarian', 'vegan', 'pescatarian'}
@@ -246,6 +247,8 @@ def clean_pantry_for_prompt(raw_items):
             try:
                 from datetime import date as date_type
                 expiry = date_type.fromisoformat(expires_at)
+                if expiry.isoformat() != expires_at:
+                    raise ValueError('non-canonical date')
             except ValueError:
                 raise ValueError('Pantry expiry dates must use YYYY-MM-DD.')
             if expiry.isoformat() < today_value:
@@ -253,7 +256,8 @@ def clean_pantry_for_prompt(raw_items):
 
         quantity = item.get('quantity')
         if quantity is not None:
-            if isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or quantity <= 0 or quantity > 100000:
+            if (isinstance(quantity, bool) or not isinstance(quantity, (int, float)) or
+                    not math.isfinite(float(quantity)) or quantity <= 0 or quantity > 100000):
                 raise ValueError('Pantry quantities must be positive numbers.')
         unit = item.get('unit', '')
         if not isinstance(unit, str) or len(unit) > 20:
@@ -377,7 +381,8 @@ def validate_pantry_recipe_response(data):
             amount = ingredient.get('amount')
             unit = ingredient.get('unit')
             if (not ingredient_name or isinstance(amount, bool) or
-                    not isinstance(amount, (int, float)) or amount <= 0 or amount > 100000 or
+                    not isinstance(amount, (int, float)) or not math.isfinite(float(amount)) or
+                    amount <= 0 or amount > 100000 or not isinstance(unit, str) or
                     unit not in PANTRY_RECIPE_UNITS):
                 valid_ingredients = False
                 break
@@ -404,7 +409,7 @@ def validate_pantry_recipe_response(data):
             continue
 
         difficulty = raw.get('difficulty')
-        if difficulty not in {'easy', 'medium', 'hard'}:
+        if not isinstance(difficulty, str) or difficulty not in {'easy', 'medium', 'hard'}:
             continue
         time_minutes = _bounded_integer(raw.get('time_minutes'), 1, 240)
         servings = _bounded_integer(raw.get('servings'), 1, 20)
@@ -504,12 +509,17 @@ def pantry_recipes():
         if app_is_over_daily_limit():
             return jsonify({'error': 'The app AI daily limit has been reached. Please come back tomorrow.'}), 429
 
-        dishes = validate_pantry_recipe_response(ask_ai_text(prompt))
+        try:
+            ai_response = ask_ai_text(prompt)
+        except json.JSONDecodeError:
+            return jsonify({'error': 'The AI returned an unreadable recipe response. Please try again.'}), 502
+        try:
+            dishes = validate_pantry_recipe_response(ai_response)
+        except (ValueError, TypeError):
+            return jsonify({'error': 'The AI returned recipes in an unsupported format. Please try again.'}), 502
         return jsonify({'dishes': dishes})
     except ValueError as error:
         return jsonify({'error': str(error)}), 400
-    except json.JSONDecodeError:
-        return jsonify({'error': 'The AI returned an unreadable recipe response. Please try again.'}), 502
     except Exception as error:
         print('Pantry recipe request failed:', str(error)[:200], flush=True)
         return jsonify({'error': 'Recipe generation is temporarily unavailable. Please try again.'}), 502
