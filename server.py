@@ -315,8 +315,10 @@ def ask_ai_text(prompt):
                 response = client.models.generate_content(
                     model=model,
                     contents=[prompt],
-                    config=types.GenerateContentConfig(response_mime_type='application/json'),
+                    config=types.GenerateContentConfig(response_mime_type='application/json', max_output_tokens=4096),
                 )
+                if not isinstance(response.text, str) or len(response.text) > 100000:
+                    raise ValueError('Pantry recipe response exceeded the allowed size.')
                 data = json.loads(response.text)
                 print('Answered pantry recipes by', model, flush=True)
                 return data
@@ -361,7 +363,9 @@ def validate_pantry_recipe_response(data):
         raise ValueError('AI response must contain a dishes list.')
 
     dishes = []
-    for raw in data['dishes'][:3]:
+    for raw in data['dishes']:
+        if len(dishes) >= 3:
+            break
         if not isinstance(raw, dict):
             continue
         name = _bounded_text(raw.get('name'), 80, required=True)
@@ -485,7 +489,8 @@ def too_big(error):
 
 @app.post('/pantry-recipes')
 def pantry_recipes():
-    if request.content_length is not None and request.content_length > MAX_PANTRY_REQUEST_BYTES:
+    raw_body = request.get_data(cache=True)
+    if len(raw_body) > MAX_PANTRY_REQUEST_BYTES:
         return jsonify({'error': 'Your pantry data is too large. Remove unused items and try again.'}), 413
 
     payload = request.get_json(silent=True)
