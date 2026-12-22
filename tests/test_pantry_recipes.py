@@ -171,6 +171,13 @@ def test_endpoint_returns_502_for_unreadable_model_json(client, monkeypatch):
     assert 'unreadable' in response.get_json()['error'].lower()
 
 
+def test_endpoint_maps_model_value_errors_to_502_not_bad_request(client, monkeypatch):
+    monkeypatch.setattr(server, 'ask_ai_text', lambda _prompt: (_ for _ in ()).throw(ValueError('model response too large')))
+    response = client.post('/pantry-recipes', json=request_payload())
+    assert response.status_code == 502
+    assert 'temporarily unavailable' in response.get_json()['error'].lower()
+
+
 def test_endpoint_returns_502_for_invalid_model_recipe_schema(client, monkeypatch):
     monkeypatch.setattr(server, 'ask_ai_text', lambda _prompt: {'dishes': [{'name': 'Broken'}]})
     response = client.post('/pantry-recipes', json=request_payload())

@@ -499,35 +499,36 @@ def pantry_recipes():
 
     try:
         pantry_items = clean_pantry_for_prompt(payload.get('pantry'))
-        if not pantry_items:
-            return jsonify({'error': 'Add at least one non-expired ingredient to your pantry first.'}), 400
-
-        lang = payload.get('lang', 'en')
-        if not isinstance(lang, str) or not re.fullmatch(r'[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?', lang):
-            lang = 'en'
-        preferences = parse_preferences(json.dumps(payload.get('preferences', {})))
-        prompt = build_pantry_recipe_prompt(pantry_items, lang, preferences)
-
-        ip = (request.headers.get('X-Forwarded-For') or request.remote_addr or 'unknown').split(',')[0].strip()
-        if visitor_is_over_limit(ip):
-            return jsonify({'error': 'Too many AI requests in a short time. Please try again later.'}), 429
-        if app_is_over_daily_limit():
-            return jsonify({'error': 'The app AI daily limit has been reached. Please come back tomorrow.'}), 429
-
-        try:
-            ai_response = ask_ai_text(prompt)
-        except json.JSONDecodeError:
-            return jsonify({'error': 'The AI returned an unreadable recipe response. Please try again.'}), 502
-        try:
-            dishes = validate_pantry_recipe_response(ai_response)
-        except (ValueError, TypeError):
-            return jsonify({'error': 'The AI returned recipes in an unsupported format. Please try again.'}), 502
-        return jsonify({'dishes': dishes})
     except ValueError as error:
         return jsonify({'error': str(error)}), 400
+    if not pantry_items:
+        return jsonify({'error': 'Add at least one non-expired ingredient to your pantry first.'}), 400
+
+    lang = payload.get('lang', 'en')
+    if not isinstance(lang, str) or not re.fullmatch(r'[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?', lang):
+        lang = 'en'
+    preferences = parse_preferences(json.dumps(payload.get('preferences', {})))
+    prompt = build_pantry_recipe_prompt(pantry_items, lang, preferences)
+
+    ip = (request.headers.get('X-Forwarded-For') or request.remote_addr or 'unknown').split(',')[0].strip()
+    if visitor_is_over_limit(ip):
+        return jsonify({'error': 'Too many AI requests in a short time. Please try again later.'}), 429
+    if app_is_over_daily_limit():
+        return jsonify({'error': 'The app AI daily limit has been reached. Please come back tomorrow.'}), 429
+
+    try:
+        ai_response = ask_ai_text(prompt)
+    except json.JSONDecodeError:
+        return jsonify({'error': 'The AI returned an unreadable recipe response. Please try again.'}), 502
     except Exception as error:
-        print('Pantry recipe request failed:', str(error)[:200], flush=True)
+        print('Pantry recipe generation failed:', str(error)[:200], flush=True)
         return jsonify({'error': 'Recipe generation is temporarily unavailable. Please try again.'}), 502
+
+    try:
+        dishes = validate_pantry_recipe_response(ai_response)
+    except (ValueError, TypeError):
+        return jsonify({'error': 'The AI returned recipes in an unsupported format. Please try again.'}), 502
+    return jsonify({'dishes': dishes})
 
 
 @app.post('/analyze')
