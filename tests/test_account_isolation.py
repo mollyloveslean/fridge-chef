@@ -875,6 +875,39 @@ def test_without_web_locks_nothing_is_imported_and_resuming_waits_for_locks():
         assert claim(page)['status'] == 'complete' and ui(page)['pantry'] == ['A-own', 'GuestItem']
 
 
+def test_guest_writes_wait_for_the_same_lock_as_claims_and_are_included_afterward():
+    with two_tabs() as (lock_holder, guest_tab):
+        make_guest_data(guest_tab)
+        before = guest_keys(guest_tab)
+
+        # Simulate a claim holding the shared lock while the other tab submits two guest edits.
+        lock_holder.evaluate("""() => {
+            window.__storageLockReady = false;
+            navigator.locks.request('fridgechef-smart-kitchen-storage', () =>
+                new Promise(resolve => { window.__releaseStorageLock = resolve; window.__storageLockReady = true; }));
+        }""")
+        lock_holder.wait_for_function('window.__storageLockReady === true')
+
+        add_pantry(guest_tab, 'QueuedPantryItem')
+        add_shopping(guest_tab, 'QueuedShoppingItem')
+        assert guest_keys(guest_tab) == before, 'guest writes must wait while a claim holds the storage lock'
+        assert ui(guest_tab)['pantry'] == ['GuestItem'], 'the queued pantry edit must not appear before lock release'
+
+        lock_holder.evaluate('window.__releaseStorageLock()')
+        guest_tab.wait_for_function("""() => {
+            const pantry = JSON.parse(localStorage.getItem('fridgechef_pantry_v1_guest') || '[]');
+            const shopping = JSON.parse(localStorage.getItem('fridgechef_shopping_list_v1_guest') || '[]');
+            return pantry.some(x => x.name === 'QueuedPantryItem') &&
+                   shopping.some(x => x.name === 'QueuedShoppingItem');
+        }""")
+
+        # The account's import now sees both completed guest edits; neither can be overwritten by stale arrays.
+        session(lock_holder, A)
+        accept_import(lock_holder)
+        assert ui(lock_holder) == {'pantry': ['GuestItem', 'QueuedPantryItem'], 'recipes': 1, 'shopping': 2}
+        assert claim(lock_holder)['status'] == 'complete'
+
+
 if __name__ == '__main__':
     failed = 0
     only = sys.argv[1] if len(sys.argv) > 1 else ''

@@ -3329,9 +3329,29 @@ const SLEVELS = [
   };
   const SCOPE_MIGRATION_FLAG = 'fridgechef_scoped_storage_v2';
   const GUEST_CLAIM_KEY = 'fridgechef_guest_claim_v1';
+  // All local Smart Kitchen mutations and guest claims share one origin-wide lock.
+  const STORAGE_LOCK = 'fridgechef-smart-kitchen-storage';
   let storageScope = 'guest';
   const scopeFor = userId => userId ? 'user_' + String(userId).replace(/[^A-Za-z0-9_-]/g, '') : 'guest';
   const storageKey = (name, scope = storageScope) => STORAGE_BASE[name] + '_' + scope;
+
+  function withStorageLock(work) {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
+    // Browsers without Web Locks can still edit local data; imports fail closed in withClaimLock below.
+    if (!locks || typeof locks.request !== 'function') return Promise.resolve().then(work);
+    return Promise.resolve(locks.request(STORAGE_LOCK, { mode: 'exclusive' }, async () => work()));
+  }
+  function runStorageMutation(work) {
+    const expectedScope = storageScope;
+    return withStorageLock(() => {
+      if (storageScope !== expectedScope) return false; // discard an action from a tab/session that has since switched accounts
+      return work();
+    }).catch(error => {
+      console.warn('Smart Kitchen storage mutation could not be completed:', error);
+      setStatus('Could not save this change. Please try again.');
+      return false;
+    });
+  }
 
   // One time: copy data saved by older versions (unscoped keys) into the guest namespace.
   // The old keys are left untouched as a rollback copy and are never read again.
@@ -3512,27 +3532,33 @@ const SLEVELS = [
         return false;
       }
 
-      const tombstones = mergeTombstones(deletedItems(), remote && remote.deleted_items);
-      const mergedCookbook = mergeCookbook(cookbook(), remote && remote.cookbook, tombstones);
-      const mergedShopping = mergeShopping(shopping(), remote && remote.shopping_list, tombstones);
-      const mergedPantry = mergePantry(pantry(), remote && remote.pantry);
-      applyingCloudData = true;
-      const localCookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
-      const localShoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
-      const localPantrySaved = writePantry(mergedPantry);
-      const localDeletionsSaved = writeTombstones(tombstones);
-      applyingCloudData = false;
-      if (!localCookbookSaved || !localShoppingSaved || !localPantrySaved || !localDeletionsSaved) return false;
-
-      const nextStamp = Math.max(Date.now(), (Date.parse(remote && remote.updated_at) || 0) + 1);
-      const payload = {
-        user_id: userId,
-        cookbook: mergedCookbook,
-        shopping_list: mergedShopping,
-        deleted_items: tombstones,
-        pantry: mergedPantry,
-        updated_at: new Date(nextStamp).toISOString()
-      };
+      const payload = await runStorageMutation(() => {
+        if (userId !== cloudUserId || storageScope !== scopeFor(userId)) return null;
+        const tombstones = mergeTombstones(deletedItems(), remote && remote.deleted_items);
+        const mergedCookbook = mergeCookbook(cookbook(), remote && remote.cookbook, tombstones);
+        const mergedShopping = mergeShopping(shopping(), remote && remote.shopping_list, tombstones);
+        const mergedPantry = mergePantry(pantry(), remote && remote.pantry);
+        applyingCloudData = true;
+        let localSaved = false;
+        try {
+          const localCookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
+          const localShoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
+          const localPantrySaved = writePantry(mergedPantry);
+          const localDeletionsSaved = writeTombstones(tombstones);
+          localSaved = localCookbookSaved && localShoppingSaved && localPantrySaved && localDeletionsSaved;
+        } finally { applyingCloudData = false; }
+        if (!localSaved) return null;
+        const nextStamp = Math.max(Date.now(), (Date.parse(remote && remote.updated_at) || 0) + 1);
+        return {
+          user_id: userId,
+          cookbook: mergedCookbook,
+          shopping_list: mergedShopping,
+          deleted_items: tombstones,
+          pantry: mergedPantry,
+          updated_at: new Date(nextStamp).toISOString()
+        };
+      });
+      if (!payload) return false;
 
       let writeResult;
       if (remote) {
@@ -3816,7 +3842,7 @@ const SLEVELS = [
   // record, the account writes and the guest cleanup. It is released by the browser if the tab closes or crashes,
   // so the owning account can always resume from the persisted claim record. If the lock is held by another tab,
   // or the API is unavailable (old browsers, non-secure http pages), nothing is imported: guest data stays as it is.
-  const CLAIM_LOCK = 'fridgechef-guest-claim';
+  const CLAIM_LOCK = STORAGE_LOCK;
   function withClaimLock(work) {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
     if (!locks || typeof locks.request !== 'function') return Promise.resolve({ ran: false, reason: 'unsupported' });
@@ -3963,17 +3989,23 @@ const SLEVELS = [
       return;
     }
 
-    const mergedDeletions = mergeTombstones(deletedItems(), data && data.deleted_items);
-    const mergedCookbook = mergeCookbook(cookbook(), data && data.cookbook, mergedDeletions);
-    const mergedShopping = mergeShopping(shopping(), data && data.shopping_list, mergedDeletions);
-    const mergedPantry = mergePantry(pantry(), data && data.pantry);
-    applyingCloudData = true;
-    const cookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
-    const shoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
-    const pantrySaved = writePantry(mergedPantry);
-    const deletionsSaved = writeTombstones(mergedDeletions);
-    applyingCloudData = false;
-    if (!cookbookSaved || !shoppingSaved || !pantrySaved || !deletionsSaved) {
+    const localMerged = await runStorageMutation(() => {
+      if (version !== cloudSessionVersion || storageScope !== scopeFor(userId)) return false;
+      const mergedDeletions = mergeTombstones(deletedItems(), data && data.deleted_items);
+      const mergedCookbook = mergeCookbook(cookbook(), data && data.cookbook, mergedDeletions);
+      const mergedShopping = mergeShopping(shopping(), data && data.shopping_list, mergedDeletions);
+      const mergedPantry = mergePantry(pantry(), data && data.pantry);
+      applyingCloudData = true;
+      try {
+        const cookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
+        const shoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
+        const pantrySaved = writePantry(mergedPantry);
+        const deletionsSaved = writeTombstones(mergedDeletions);
+        return cookbookSaved && shoppingSaved && pantrySaved && deletionsSaved;
+      } finally { applyingCloudData = false; }
+    });
+    if (!localMerged) {
+      if (version !== cloudSessionVersion) return;
       cloudUserId = null;
       syncMessage('Device storage is unavailable. Cloud sync was not started.');
       return;
@@ -4011,18 +4043,22 @@ const SLEVELS = [
       return;
     }
 
-    const mergedDeletions = mergeTombstones(deletedItems(), Array.isArray(data.deleted_items) ? data.deleted_items : []);
-    const mergedCookbook = mergeCookbook(cookbook(), Array.isArray(data.cookbook) ? data.cookbook : [], mergedDeletions);
-    const mergedShopping = mergeShopping(shopping(), Array.isArray(data.shopping_list) ? data.shopping_list : [], mergedDeletions);
-    const mergedPantry = mergePantry(pantry(), Array.isArray(data.pantry) ? data.pantry : []);
-
-    applyingCloudData = true;
-    const cookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
-    const shoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
-    const pantrySaved = writePantry(mergedPantry);
-    const deletionsSaved = writeTombstones(mergedDeletions);
-    applyingCloudData = false;
-    if (!cookbookSaved || !shoppingSaved || !pantrySaved || !deletionsSaved || userId !== cloudUserId) return;
+    const localMerged = await runStorageMutation(() => {
+      if (userId !== cloudUserId || storageScope !== scopeFor(userId)) return false;
+      const mergedDeletions = mergeTombstones(deletedItems(), Array.isArray(data.deleted_items) ? data.deleted_items : []);
+      const mergedCookbook = mergeCookbook(cookbook(), Array.isArray(data.cookbook) ? data.cookbook : [], mergedDeletions);
+      const mergedShopping = mergeShopping(shopping(), Array.isArray(data.shopping_list) ? data.shopping_list : [], mergedDeletions);
+      const mergedPantry = mergePantry(pantry(), Array.isArray(data.pantry) ? data.pantry : []);
+      applyingCloudData = true;
+      try {
+        const cookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
+        const shoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
+        const pantrySaved = writePantry(mergedPantry);
+        const deletionsSaved = writeTombstones(mergedDeletions);
+        return cookbookSaved && shoppingSaved && pantrySaved && deletionsSaved;
+      } finally { applyingCloudData = false; }
+    });
+    if (!localMerged || userId !== cloudUserId) return;
 
     const saved = await saveCloudData();
     if (userId !== cloudUserId) return;
@@ -4083,15 +4119,18 @@ const SLEVELS = [
 
   function saveRecipe(dish) {
     if (!dish || !dish.name) { setStatus('Finish a recipe first, then save it here.'); return; }
-    const copy = dishCopy(dish);
-    copy.saved_at = new Date().toISOString();
-    const list = cookbook().filter(item => recipeKey(item) !== recipeKey(copy));
-    list.unshift(copy);
-    if (!writeArray(storageKey('cookbook'), list.slice(0, 100))) return;
-    clearTombstone('cookbook', recipeKey(copy));
-    setStatus('Saved! You can find this dish in My cookbook.');
-    updateCounts();
-    renderCookbook();
+    return runStorageMutation(() => {
+      const copy = dishCopy(dish);
+      copy.saved_at = new Date().toISOString();
+      const list = cookbook().filter(item => recipeKey(item) !== recipeKey(copy));
+      list.unshift(copy);
+      if (!writeArray(storageKey('cookbook'), list.slice(0, 100))) return false;
+      clearTombstone('cookbook', recipeKey(copy));
+      setStatus('Saved! You can find this dish in My cookbook.');
+      updateCounts();
+      renderCookbook();
+      return true;
+    });
   }
 
   function addIngredients(dish) {
@@ -4099,6 +4138,7 @@ const SLEVELS = [
       setStatus('This recipe has no ingredient amounts to add. Try a newly generated recipe.');
       return;
     }
+    return runStorageMutation(() => {
     const list = shopping();
     const existing = new Set(list.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
     const keysToRestore = [];
@@ -4127,6 +4167,8 @@ const SLEVELS = [
       updateCounts();
       renderShopping();
     }
+    return true;
+    });
   }
 
   function emptyState(title, detail) {
@@ -4173,10 +4215,13 @@ const SLEVELS = [
       add.addEventListener('click', () => addIngredients(dish));
       const remove = document.createElement('button'); remove.className = 'btn secondary'; remove.type = 'button'; remove.textContent = 'Remove';
       remove.addEventListener('click', () => {
-        const key = recipeKey(dish);
-        if (!recordDeletion('cookbook', key)) return;
-        const next = cookbook().filter(item => recipeKey(item) !== key);
-        if (writeArray(storageKey('cookbook'), next)) { renderCookbook(); updateCounts(); }
+        runStorageMutation(() => {
+          const key = recipeKey(dish);
+          if (!recordDeletion('cookbook', key)) return false;
+          const next = cookbook().filter(item => recipeKey(item) !== key);
+          if (writeArray(storageKey('cookbook'), next)) { renderCookbook(); updateCounts(); return true; }
+          return false;
+        });
       });
       actions.append(cook, add, remove);
       body.append(title, meta, actions);
@@ -4200,8 +4245,12 @@ const SLEVELS = [
       const check = document.createElement('input'); check.type = 'checkbox'; check.checked = !!item.checked;
       check.setAttribute('aria-label', 'Mark ' + item.name + ' as purchased');
       check.addEventListener('change', () => {
-        const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked: check.checked, updated_at: new Date().toISOString() } : entry);
-        if (writeArray(storageKey('shopping'), updated)) { renderShopping(); updateCounts(); }
+        const checked = check.checked;
+        runStorageMutation(() => {
+          const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked, updated_at: new Date().toISOString() } : entry);
+          if (writeArray(storageKey('shopping'), updated)) { renderShopping(); updateCounts(); return true; }
+          return false;
+        });
       });
       const name = document.createElement('span'); name.className = 'shopping-name';
       const strong = document.createElement('b'); strong.textContent = item.name;
@@ -4210,8 +4259,11 @@ const SLEVELS = [
       const amount = document.createElement('span'); amount.className = 'shopping-amount'; amount.textContent = [item.amount, item.unit].filter(Boolean).join(' ');
       const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
       remove.addEventListener('click', () => {
-        if (!recordDeletion('shopping', shoppingItemKey(item))) return;
-        if (writeArray(storageKey('shopping'), shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); }
+        runStorageMutation(() => {
+          if (!recordDeletion('shopping', shoppingItemKey(item))) return false;
+          if (writeArray(storageKey('shopping'), shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); return true; }
+          return false;
+        });
       });
       row.append(check, name, amount, remove);
       box.appendChild(row);
@@ -4383,16 +4435,20 @@ const SLEVELS = [
       remove.setAttribute('aria-label', 'Delete ' + item.name);
       remove.addEventListener('click', () => {
         if (!window.confirm('Remove ' + item.name + ' from your pantry?')) return;
-        const deletedAt = new Date().toISOString();
-        const next = pantry().map(entry => entry.id === item.id
-          ? { ...entry, deletedAt, updatedAt: deletedAt }
-          : entry);
-        if (writePantry(next)) {
-          if (pantryEditingId === item.id) resetPantryForm();
-          renderPantry();
-          updateCounts();
-          setPantryStatus(item.name + ' removed. Synced when you are signed in.');
-        }
+        runStorageMutation(() => {
+          const deletedAt = new Date().toISOString();
+          const next = pantry().map(entry => entry.id === item.id
+            ? { ...entry, deletedAt, updatedAt: deletedAt }
+            : entry);
+          if (writePantry(next)) {
+            if (pantryEditingId === item.id) resetPantryForm();
+            renderPantry();
+            updateCounts();
+            setPantryStatus(item.name + ' removed. Synced when you are signed in.');
+            return true;
+          }
+          return false;
+        });
       });
 
       actions.append(edit, remove);
@@ -4403,6 +4459,7 @@ const SLEVELS = [
 
   byId('pantry-form')?.addEventListener('submit', event => {
     event.preventDefault();
+    runStorageMutation(() => {
     const name = String(byId('pantry-name').value || '').trim();
     const quantity = Number(byId('pantry-quantity').value);
     const unit = byId('pantry-unit').value;
@@ -4449,6 +4506,8 @@ const SLEVELS = [
     renderPantry();
     updateCounts();
     setPantryStatus(previous ? 'Changes saved on this device.' : name + ' added to your pantry on this device.');
+    return true;
+    });
   });
 
   byId('pantry-cancel')?.addEventListener('click', () => {
@@ -4483,6 +4542,7 @@ const SLEVELS = [
   byId('cookbook-search')?.addEventListener('input', renderCookbook);
   byId('shopping-add-form')?.addEventListener('submit', event => {
     event.preventDefault();
+    runStorageMutation(() => {
     const input = byId('shopping-custom-input');
     const name = String(input.value || '').trim();
     if (!name) return;
@@ -4494,13 +4554,19 @@ const SLEVELS = [
     if (writeArray(storageKey('shopping'), list)) {
       clearTombstone('shopping', [normalize(name), '', ''].join('|'));
       input.value = ''; renderShopping(); updateCounts();
+      return true;
     }
+    return false;
+    });
   });
   byId('clear-shopping-done')?.addEventListener('click', () => {
+    runStorageMutation(() => {
     const checked = shopping().filter(item => item.checked);
     const tombstones = checked.map(item => ({ type: 'shopping', key: shoppingItemKey(item), deleted_at: new Date().toISOString() }));
     if (tombstones.length && !writeTombstones(mergeTombstones(deletedItems(), tombstones))) return;
-    if (writeArray(storageKey('shopping'), shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); }
+    if (writeArray(storageKey('shopping'), shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); return true; }
+    return false;
+    });
   });
   byId('save-finish-recipe')?.addEventListener('click', () => saveRecipe(typeof currentDish !== 'undefined' ? currentDish : null));
   byId('add-finish-shopping')?.addEventListener('click', () => addIngredients(typeof currentDish !== 'undefined' ? currentDish : null));
