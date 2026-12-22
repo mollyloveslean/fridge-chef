@@ -4459,54 +4459,60 @@ const SLEVELS = [
 
   byId('pantry-form')?.addEventListener('submit', event => {
     event.preventDefault();
-    runStorageMutation(() => {
-    const name = String(byId('pantry-name').value || '').trim();
-    const quantity = Number(byId('pantry-quantity').value);
-    const unit = byId('pantry-unit').value;
-    const category = byId('pantry-category').value;
-    const purchasedAt = byId('pantry-purchased').value;
-    const expiresAt = byId('pantry-expires').value;
-
-    if (!name) { setPantryStatus('Enter an ingredient name.'); byId('pantry-name').focus(); return; }
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      setPantryStatus('Enter a quantity greater than zero.');
-      byId('pantry-quantity').focus();
-      return;
-    }
-    if (!PANTRY_UNITS.includes(unit) || !Object.prototype.hasOwnProperty.call(PANTRY_CATEGORIES, category)) {
-      setPantryStatus('Choose a valid unit and category.');
-      return;
-    }
-    if (!validPantryDate(purchasedAt) || !purchasedAt || !validPantryDate(expiresAt)) {
-      setPantryStatus('Check the purchase and expiry dates.');
-      return;
-    }
-    if (expiresAt && pantryDayNumber(expiresAt) < pantryDayNumber(purchasedAt)) {
-      setPantryStatus('Expiry date cannot be earlier than the purchase date.');
-      byId('pantry-expires').focus();
-      return;
-    }
-
-    const current = pantry();
-    const previous = current.find(item => item.id === pantryEditingId);
-    const entry = {
-      id: previous ? previous.id : (window.crypto && typeof window.crypto.randomUUID === 'function'
-        ? window.crypto.randomUUID()
-        : String(Date.now()) + '-' + Math.random().toString(16).slice(2)),
-      name, quantity, unit, category, purchasedAt, expiresAt,
-      createdAt: previous ? previous.createdAt : new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+    // Capture the submitted values now, but read the latest pantry array only after the shared lock is acquired.
+    const submitted = {
+      name: String(byId('pantry-name').value || '').trim(),
+      quantity: Number(byId('pantry-quantity').value),
+      unit: byId('pantry-unit').value,
+      category: byId('pantry-category').value,
+      purchasedAt: byId('pantry-purchased').value,
+      expiresAt: byId('pantry-expires').value,
+      editingId: pantryEditingId
     };
-    const next = previous
-      ? current.map(item => item.id === pantryEditingId ? entry : item)
-      : [entry, ...current];
+    runStorageMutation(() => {
+      const { name, quantity, unit, category, purchasedAt, expiresAt, editingId } = submitted;
+      if (!name) { setPantryStatus('Enter an ingredient name.'); return false; }
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        setPantryStatus('Enter a quantity greater than zero.');
+        return false;
+      }
+      if (!PANTRY_UNITS.includes(unit) || !Object.prototype.hasOwnProperty.call(PANTRY_CATEGORIES, category)) {
+        setPantryStatus('Choose a valid unit and category.');
+        return false;
+      }
+      if (!validPantryDate(purchasedAt) || !purchasedAt || !validPantryDate(expiresAt)) {
+        setPantryStatus('Check the purchase and expiry dates.');
+        return false;
+      }
+      if (expiresAt && pantryDayNumber(expiresAt) < pantryDayNumber(purchasedAt)) {
+        setPantryStatus('Expiry date cannot be earlier than the purchase date.');
+        return false;
+      }
 
-    if (!writePantry(next)) return;
-    resetPantryForm();
-    renderPantry();
-    updateCounts();
-    setPantryStatus(previous ? 'Changes saved on this device.' : name + ' added to your pantry on this device.');
-    return true;
+      const current = pantry();
+      const previous = editingId ? current.find(item => item.id === editingId) : null;
+      if (editingId && !previous) {
+        setPantryStatus('This pantry item was changed or removed in another tab. Refresh and try again.');
+        return false;
+      }
+      const entry = {
+        id: previous ? previous.id : (window.crypto && typeof window.crypto.randomUUID === 'function'
+          ? window.crypto.randomUUID()
+          : String(Date.now()) + '-' + Math.random().toString(16).slice(2)),
+        name, quantity, unit, category, purchasedAt, expiresAt,
+        createdAt: previous ? previous.createdAt : new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      const next = previous
+        ? current.map(item => item.id === editingId ? entry : item)
+        : [entry, ...current];
+
+      if (!writePantry(next)) return false;
+      if (pantryEditingId === editingId) resetPantryForm();
+      renderPantry();
+      updateCounts();
+      setPantryStatus(previous ? 'Changes saved on this device.' : name + ' added to your pantry on this device.');
+      return true;
     });
   });
 
@@ -4542,21 +4548,24 @@ const SLEVELS = [
   byId('cookbook-search')?.addEventListener('input', renderCookbook);
   byId('shopping-add-form')?.addEventListener('submit', event => {
     event.preventDefault();
-    runStorageMutation(() => {
     const input = byId('shopping-custom-input');
     const name = String(input.value || '').trim();
     if (!name) return;
-    const list = shopping();
-    if (list.some(item => normalize(item.name) === normalize(name) && !item.amount)) {
-      input.value = ''; setStatus('That item is already on your list.'); return;
-    }
-    list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-    if (writeArray(storageKey('shopping'), list)) {
-      clearTombstone('shopping', [normalize(name), '', ''].join('|'));
-      input.value = ''; renderShopping(); updateCounts();
-      return true;
-    }
-    return false;
+    runStorageMutation(() => {
+      const list = shopping();
+      if (list.some(item => normalize(item.name) === normalize(name) && !item.amount)) {
+        if (input.value.trim() === name) input.value = '';
+        setStatus('That item is already on your list.');
+        return false;
+      }
+      list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      if (writeArray(storageKey('shopping'), list)) {
+        clearTombstone('shopping', [normalize(name), '', ''].join('|'));
+        if (input.value.trim() === name) input.value = '';
+        renderShopping(); updateCounts();
+        return true;
+      }
+      return false;
     });
   });
   byId('clear-shopping-done')?.addEventListener('click', () => {

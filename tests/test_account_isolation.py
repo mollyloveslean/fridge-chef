@@ -889,6 +889,7 @@ def test_guest_writes_wait_for_the_same_lock_as_claims_and_are_included_afterwar
         lock_holder.wait_for_function('window.__storageLockReady === true')
 
         add_pantry(guest_tab, 'QueuedPantryItem')
+        guest_tab.fill('#pantry-name', 'UnsubmittedDraft')
         add_shopping(guest_tab, 'QueuedShoppingItem')
         assert guest_keys(guest_tab) == before, 'guest writes must wait while a claim holds the storage lock'
         assert ui(guest_tab)['pantry'] == ['GuestItem'], 'the queued pantry edit must not appear before lock release'
@@ -898,6 +899,7 @@ def test_guest_writes_wait_for_the_same_lock_as_claims_and_are_included_afterwar
             const pantry = JSON.parse(localStorage.getItem('fridgechef_pantry_v1_guest') || '[]');
             const shopping = JSON.parse(localStorage.getItem('fridgechef_shopping_list_v1_guest') || '[]');
             return pantry.some(x => x.name === 'QueuedPantryItem') &&
+                   !pantry.some(x => x.name === 'UnsubmittedDraft') &&
                    shopping.some(x => x.name === 'QueuedShoppingItem');
         }""")
 
