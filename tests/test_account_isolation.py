@@ -831,7 +831,7 @@ def test_a_claim_lock_held_by_another_tab_blocks_the_import_and_a_closed_tab_rel
         make_guest_data(t1)
         session(t1, A)
         before = guest_keys(t1)
-        t2.evaluate("() => { navigator.locks.request('fridgechef-guest-claim', () => new Promise(r => { window.__releaseLock = r; })); }")
+        t2.evaluate("() => { navigator.locks.request('fridgechef-smart-kitchen-storage', () => new Promise(r => { window.__releaseLock = r; })); }")
         t2.wait_for_timeout(150)
         t1.click('#guest-import-yes')
         t1.wait_for_timeout(300)
