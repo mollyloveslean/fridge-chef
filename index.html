@@ -500,6 +500,9 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .smart-count{display:inline-flex;align-items:center;justify-content:center;min-width:25px;height:25px;padding:0 7px;border-radius:99px;background:rgba(255,159,28,.18);color:var(--accent-dark);font-size:.78rem;font-weight:800}
 .smart-tabs{display:flex;gap:10px;margin:20px 0}
 .smart-tab{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:14px;padding:12px 18px;font:700 .95rem var(--font-body);cursor:pointer;box-shadow:var(--shadow)}
+.guest-import{box-sizing:border-box;width:100%;max-width:720px;margin:14px auto 0;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:16px;padding:14px 18px;box-shadow:0 10px 28px rgba(0,0,0,.08)}
+.guest-import p{margin:6px 0 10px;font-size:.92rem}
+.guest-import .nav-row{display:flex;flex-wrap:wrap;gap:10px}
 .smart-tab.active{background:linear-gradient(145deg,var(--accent2),var(--accent));border-color:transparent;color:white}
 .smart-toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:16px 0}
 .smart-search,.smart-add-input{width:100%;min-width:0;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:500 .95rem var(--font-body)}
@@ -3316,10 +3319,39 @@ const SLEVELS = [
 // ===== Smart Kitchen: local cookbook, shopping list and pantry with cloud sync =====
 (() => {
   'use strict';
-  const COOKBOOK_KEY = 'fridgechef_cookbook_v1';
-  const SHOPPING_KEY = 'fridgechef_shopping_list_v1';
-  const DELETED_KEY = 'fridgechef_smart_kitchen_deleted_v1';
-  const PANTRY_KEY = 'fridgechef_pantry_v1';
+  // Account-scoped local storage: the guest and every signed-in account get their own cache, so
+  // data from one account is never merged into another. Key = <base name>_guest | <base name>_user_<id>.
+  const STORAGE_BASE = {
+    cookbook: 'fridgechef_cookbook_v1',
+    shopping: 'fridgechef_shopping_list_v1',
+    deleted: 'fridgechef_smart_kitchen_deleted_v1',
+    pantry: 'fridgechef_pantry_v1'
+  };
+  const SCOPE_MIGRATION_FLAG = 'fridgechef_scoped_storage_v2';
+  const GUEST_CLAIM_KEY = 'fridgechef_guest_claim_v1';
+  let storageScope = 'guest';
+  const scopeFor = userId => userId ? 'user_' + String(userId).replace(/[^A-Za-z0-9_-]/g, '') : 'guest';
+  const storageKey = (name, scope = storageScope) => STORAGE_BASE[name] + '_' + scope;
+
+  // One time: copy data saved by older versions (unscoped keys) into the guest namespace.
+  // The old keys are left untouched as a rollback copy and are never read again.
+  function migrateLegacyStorage() {
+    try {
+      if (localStorage.getItem(SCOPE_MIGRATION_FLAG)) return true;
+      for (const name of Object.keys(STORAGE_BASE)) {
+        const legacy = localStorage.getItem(STORAGE_BASE[name]);
+        if (legacy === null || localStorage.getItem(storageKey(name, 'guest')) !== null) continue;
+        localStorage.setItem(storageKey(name, 'guest'), legacy);
+        if (localStorage.getItem(storageKey(name, 'guest')) !== legacy) return false;
+      }
+      localStorage.setItem(SCOPE_MIGRATION_FLAG, new Date().toISOString());
+      return true;
+    } catch (error) {
+      console.warn('Smart Kitchen storage upgrade postponed:', error);
+      return false;
+    }
+  }
+  migrateLegacyStorage();
   const byId = id => document.getElementById(id);
   let activePanel = 'cookbook';
   let pantryEditingId = null;
@@ -3347,13 +3379,13 @@ const SLEVELS = [
       return false;
     }
   };
-  const cookbook = () => readArray(COOKBOOK_KEY);
-  const shopping = () => readArray(SHOPPING_KEY);
-  const deletedItems = () => readArray(DELETED_KEY);
-  const pantry = () => readArray(PANTRY_KEY);
+  const cookbook = () => readArray(storageKey('cookbook'));
+  const shopping = () => readArray(storageKey('shopping'));
+  const deletedItems = () => readArray(storageKey('deleted'));
+  const pantry = () => readArray(storageKey('pantry'));
   const writePantry = items => {
     try {
-      localStorage.setItem(PANTRY_KEY, JSON.stringify(items));
+      localStorage.setItem(storageKey('pantry'), JSON.stringify(items));
       if (!applyingCloudData) scheduleCloudSync();
       return true;
     } catch (error) {
@@ -3385,7 +3417,7 @@ const SLEVELS = [
 
   function writeTombstones(value) {
     try {
-      localStorage.setItem(DELETED_KEY, JSON.stringify(mergeTombstones(value)));
+      localStorage.setItem(storageKey('deleted'), JSON.stringify(mergeTombstones(value)));
       if (!applyingCloudData) scheduleCloudSync();
       return true;
     } catch (error) {
@@ -3474,7 +3506,7 @@ const SLEVELS = [
       const { data: remote, error: readError } = await client.from('smart_kitchen_data')
         .select('cookbook, shopping_list, deleted_items, pantry, updated_at')
         .eq('user_id', userId).maybeSingle();
-      if (userId !== cloudUserId) return false;
+      if (userId !== cloudUserId || storageScope !== scopeFor(userId)) return false;
       if (readError) {
         syncMessage('Cloud sync paused. Your latest changes are still saved on this device.');
         return false;
@@ -3485,8 +3517,8 @@ const SLEVELS = [
       const mergedShopping = mergeShopping(shopping(), remote && remote.shopping_list, tombstones);
       const mergedPantry = mergePantry(pantry(), remote && remote.pantry);
       applyingCloudData = true;
-      const localCookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
-      const localShoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+      const localCookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
+      const localShoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
       const localPantrySaved = writePantry(mergedPantry);
       const localDeletionsSaved = writeTombstones(tombstones);
       applyingCloudData = false;
@@ -3542,11 +3574,369 @@ const SLEVELS = [
     }, 500);
   }
 
+  function refreshSmartKitchenViews() {
+    updateCounts();
+    renderCookbook();
+    renderShopping();
+    renderPantry();
+  }
+
+  // Point every read/write at the cache of the given account (or the guest) and redraw.
+  function switchStorageScope(userId) {
+    const next = scopeFor(userId);
+    if (next === storageScope) return false;
+    storageScope = next;
+    pantryEditingId = null;
+    resetPantryForm();
+    hideGuestPrompt();
+    refreshSmartKitchenViews();
+    return true;
+  }
+
+  // Collision-resistant SHA-256 (synchronous, so it also works outside secure contexts).
+  function sha256Hex(text) {
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    const K = [], H = [];
+    for (let candidate = 2, count = 0; count < 64; candidate++) {
+      let prime = true;
+      for (let d = 2; d * d <= candidate; d++) if (candidate % d === 0) { prime = false; break; }
+      if (!prime) continue;
+      if (count < 8) H[count] = ((Math.pow(candidate, 1 / 2) % 1) * 4294967296) | 0;
+      K[count++] = ((Math.pow(candidate, 1 / 3) % 1) * 4294967296) | 0;
+    }
+    const data = new TextEncoder().encode(text);
+    const padded = new Uint8Array(((data.length + 9 + 63) >> 6) << 6);
+    padded.set(data);
+    padded[data.length] = 0x80;
+    const view = new DataView(padded.buffer);
+    view.setUint32(padded.length - 8, Math.floor(data.length * 8 / 4294967296));
+    view.setUint32(padded.length - 4, (data.length * 8) >>> 0);
+    const W = new Array(64);
+    for (let offset = 0; offset < padded.length; offset += 64) {
+      for (let i = 0; i < 16; i++) W[i] = view.getUint32(offset + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(W[i - 15], 7) ^ rotr(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+        const s1 = rotr(W[i - 2], 17) ^ rotr(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+        W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0;
+        const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      [a, b, c, d, e, f, g, h].forEach((v, i) => { H[i] = (H[i] + v) | 0; });
+    }
+    return H.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+
+  // ---- Guest data: never imported without consent, claimed through a durable record ----
+  // Every entry is fingerprinted on its own (SHA-256 of its JSON, first 128 bits), so a claim can name exactly
+  // which entries were agreed to; duplicates are counted. { name: { <entry fingerprint>: <how many copies> } }
+  const entryFingerprint = item => sha256Hex(JSON.stringify(item)).slice(0, 32);
+  const countEntries = list => list.reduce((counts, item) => {
+    const fp = entryFingerprint(item);
+    counts[fp] = (counts[fp] || 0) + 1;
+    return counts;
+  }, {});
+  // Splits a list into the entries a claim covers (up to the recorded number of copies) and everything else.
+  function splitClaimedEntries(name, list, entries) {
+    const left = Object.assign({}, entries[name] || {}), claimed = [], rest = [];
+    list.forEach(item => {
+      const fp = entryFingerprint(item);
+      if (left[fp] > 0) { left[fp]--; claimed.push(item); } else rest.push(item);
+    });
+    return { claimed, rest };
+  }
+
+  function readGuestSnapshot() {
+    const data = {}, entries = {};
+    Object.keys(STORAGE_BASE).forEach(name => {
+      data[name] = readArray(storageKey(name, 'guest'));
+      entries[name] = countEntries(data[name]);
+    });
+    return {
+      data, entries,
+      hasData: Object.keys(data).some(name => data[name].length > 0),
+      fingerprint: 'sha256:' + sha256Hex(JSON.stringify(data))
+    };
+  }
+
+  // The single claim record: { userId, fingerprint, status, entries, ... }
+  //   pending  - consent given, account copy not yet verified
+  //   cleanup  - account copy verified; the claimed entries are still being removed from the guest data
+  //   complete - guest cleanup verified
+  // A record that cannot be read is treated as owned by someone else: guest data is then never imported.
+  function readClaim() {
+    try {
+      const raw = localStorage.getItem(GUEST_CLAIM_KEY);
+      if (raw === null) return null;
+      const claim = JSON.parse(raw);
+      const open = claim && (claim.status === 'pending' || claim.status === 'cleanup') && claim.entries && typeof claim.entries === 'object';
+      const valid = claim && typeof claim === 'object' && claim.userId && claim.fingerprint && (claim.status === 'complete' || open);
+      return valid ? claim : { corrupt: true };
+    } catch (error) {
+      return { corrupt: true };
+    }
+  }
+  // Writes the whole record and verifies it byte for byte (entry counts and cleanup progress included).
+  // A write that throws, or that silently does not stick, returns false.
+  function writeClaim(record) {
+    try {
+      const text = JSON.stringify(record);
+      localStorage.setItem(GUEST_CLAIM_KEY, text);
+      return localStorage.getItem(GUEST_CLAIM_KEY) === text;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // Remove the claimed entries from the guest data, category by category. Each removal is verified by reading
+  // it back, and the category is then recorded as clean in the claim record (verified byte for byte). If that
+  // progress cannot be saved, the guest copy is put back exactly as it was, so the record never says "not
+  // cleaned yet" about a category that really is clean (a newer, identical-looking entry could otherwise be
+  // removed on recovery). Returns true only when every category is verified clean and recorded.
+  function cleanupGuestEntries(record) {
+    let ok = true;
+    Object.keys(STORAGE_BASE).forEach(name => {
+      const previous = record.entries[name];
+      if (!previous || !Object.keys(previous).length) return;
+      const key = storageKey(name, 'guest');
+      let original = null, changed = false;
+      try {
+        original = localStorage.getItem(key);
+        if (original !== null) {
+          let list;
+          try { list = JSON.parse(original); } catch (error) { ok = false; return; } // unreadable: keep it and retry later
+          if (Array.isArray(list)) {
+            const rest = splitClaimedEntries(name, list, record.entries).rest;
+            if (rest.length !== list.length) {
+              changed = true;
+              if (rest.length) {
+                const text = JSON.stringify(rest);
+                localStorage.setItem(key, text);
+                if (localStorage.getItem(key) !== text) throw new Error('guest cleanup not stored');
+              } else {
+                localStorage.removeItem(key);
+                if (localStorage.getItem(key) !== null) throw new Error('guest cleanup not stored');
+              }
+            }
+          }
+        }
+        record.entries[name] = {};
+        if (!writeClaim(record)) throw new Error('cleanup progress not stored');
+      } catch (error) {
+        record.entries[name] = previous;
+        if (changed) { try { localStorage.setItem(key, original); } catch (restoreError) { /* nothing more can be done */ } }
+        ok = false;
+      }
+    });
+    if (ok) { // tidy: an empty list left behind carries no data
+      Object.keys(STORAGE_BASE).forEach(name => {
+        try { if (localStorage.getItem(storageKey(name, 'guest')) === '[]') localStorage.removeItem(storageKey(name, 'guest')); } catch (error) { /* harmless */ }
+      });
+    }
+    return ok;
+  }
+
+  const declinedImports = {};
+  const DECLINE_KEY = 'fridgechef_guest_import_declined_v1';
+  function guestImportDeclined(userId, fingerprint) {
+    if (declinedImports[userId] === fingerprint) return true;
+    try { return (JSON.parse(sessionStorage.getItem(DECLINE_KEY) || '{}'))[userId] === fingerprint; } catch (error) { return false; }
+  }
+  function rememberImportDeclined(userId, fingerprint) {
+    declinedImports[userId] = fingerprint; // "keep separate" lasts for this browser session; the guest data is never touched
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(DECLINE_KEY) || '{}');
+      saved[userId] = fingerprint;
+      sessionStorage.setItem(DECLINE_KEY, JSON.stringify(saved));
+    } catch (error) { /* memory copy is enough */ }
+  }
+
+  // What should happen to the guest data when this account signs in?
+  //   none | blocked (an unfinished or unreadable claim belongs to someone else) | resume (this account's own
+  //   unfinished claim) | ask (needs consent) | declined (kept separate this session)
+  function guestImportDecision(userId) {
+    const claim = readClaim();
+    if (claim && claim.corrupt) return { action: 'blocked' };
+    const snapshot = readGuestSnapshot();
+    if (claim && claim.status !== 'complete') {
+      return { action: claim.userId === userId ? 'resume' : 'blocked', snapshot };
+    }
+    if (!snapshot.hasData) return { action: 'none', snapshot };
+    return { action: guestImportDeclined(userId, snapshot.fingerprint) ? 'declined' : 'ask', snapshot };
+  }
+
+  // Durable claim, used for a fresh consent and for resuming. Synchronous on purpose: no other session can
+  // interleave with it. Order: pending record -> verified account copy -> cleanup record -> verified guest
+  // cleanup -> complete record. Guest data is never removed before the account copy is verified, and the claim
+  // is only complete once the cleanup is verified. Returns true only for a complete claim.
+  function runGuestClaim(userId) {
+    const existing = readClaim();
+    if (existing && (existing.corrupt || (existing.status !== 'complete' && existing.userId !== userId))) return false;
+    let record = existing && existing.status !== 'complete' ? existing : null;
+    try {
+      if (!record) {
+        const snapshot = readGuestSnapshot();
+        if (!snapshot.hasData) return true;
+        record = { userId, fingerprint: snapshot.fingerprint, status: 'pending', entries: snapshot.entries, startedAt: new Date().toISOString() };
+        if (!writeClaim(record)) return false;                       // durable and verified before any account write
+      }
+      if (record.status === 'pending') {
+        const userScope = scopeFor(userId), names = Object.keys(STORAGE_BASE), own = {}, claimed = {};
+        names.forEach(name => {
+          own[name] = readArray(storageKey(name, userScope));
+          claimed[name] = splitClaimedEntries(name, readArray(storageKey(name, 'guest')), record.entries).claimed;
+        });
+        const deleted = mergeTombstones(own.deleted, claimed.deleted);
+        const merged = {
+          cookbook: mergeCookbook(own.cookbook, claimed.cookbook, deleted), // the account's own newer entries win ties
+          shopping: mergeShopping(own.shopping, claimed.shopping, deleted),
+          pantry: mergePantry(own.pantry, claimed.pantry),
+          deleted
+        };
+        for (const name of names) {                                    // every account key written and read back
+          const text = JSON.stringify(merged[name]);
+          localStorage.setItem(storageKey(name, userScope), text);
+          if (localStorage.getItem(storageKey(name, userScope)) !== text) return false;
+        }
+        record = Object.assign({}, record, { status: 'cleanup', importedAt: new Date().toISOString() });
+        if (!writeClaim(record)) return false;
+      }
+      if (!cleanupGuestEntries(record)) return false;                  // verified removal, or the claim stays open
+      return writeClaim({ userId: record.userId, fingerprint: record.fingerprint, status: 'complete', entries: {},
+        startedAt: record.startedAt, importedAt: record.importedAt, completedAt: new Date().toISOString() });
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // Cross-tab coordination (Web Locks API). The exclusive lock is held for the whole claim: reading the claim
+  // record, the account writes and the guest cleanup. It is released by the browser if the tab closes or crashes,
+  // so the owning account can always resume from the persisted claim record. If the lock is held by another tab,
+  // or the API is unavailable (old browsers, non-secure http pages), nothing is imported: guest data stays as it is.
+  const CLAIM_LOCK = 'fridgechef-guest-claim';
+  function withClaimLock(work) {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
+    if (!locks || typeof locks.request !== 'function') return Promise.resolve({ ran: false, reason: 'unsupported' });
+    return Promise.resolve(locks.request(CLAIM_LOCK, { mode: 'exclusive', ifAvailable: true }, async lock => {
+      if (!lock) return { ran: false, reason: 'busy' };
+      return { ran: true, value: work() };
+    })).catch(() => ({ ran: false, reason: 'unsupported' }));
+  }
+  // Runs the claim under the lock, only while this account is still the active one. `expected` (optional) is the
+  // guest snapshot the person agreed to; if the guest data changed meanwhile the claim is not started.
+  function claimGuestDataLocked(userId, expected) {
+    return withClaimLock(() => {
+      if (cloudUserId !== userId || storageScope !== scopeFor(userId)) return 'inactive';
+      const open = readClaim();
+      const resuming = open && !open.corrupt && open.status !== 'complete' && open.userId === userId;
+      if (expected && !resuming && readGuestSnapshot().fingerprint !== expected) return 'changed';
+      return runGuestClaim(userId);
+    });
+  }
+
+  // Non-blocking prompt: the account's own data stays visible and usable while it is open.
+  function hideGuestPrompt() {
+    const card = byId('guest-import-card');
+    if (card) card.remove();
+  }
+  function showGuestPrompt(userId, snapshot) {
+    const open = byId('guest-import-card');
+    if (open && open.dataset.user === userId && open.dataset.fingerprint === snapshot.fingerprint) return;
+    hideGuestPrompt();
+    const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+    const found = [
+      snapshot.data.cookbook.length ? count(snapshot.data.cookbook.length, 'recipe', 'recipes') : '',
+      snapshot.data.shopping.length ? count(snapshot.data.shopping.length, 'shopping item', 'shopping items') : '',
+      snapshot.data.pantry.filter(item => item && !item.deletedAt).length
+        ? count(snapshot.data.pantry.filter(item => item && !item.deletedAt).length, 'pantry item', 'pantry items') : ''
+    ].filter(Boolean).join(', ') || 'saved items';
+    const card = document.createElement('section');
+    card.id = 'guest-import-card';
+    card.className = 'guest-import';
+    card.setAttribute('role', 'group');
+    card.setAttribute('aria-label', 'Import guest data');
+    card.dataset.user = userId;
+    card.dataset.fingerprint = snapshot.fingerprint;
+    const title = document.createElement('strong');
+    title.textContent = 'Import guest data into this account?';
+    const text = document.createElement('p');
+    text.textContent = 'This browser has Smart Kitchen data saved as a guest (' + found + '). Nothing is imported unless you choose.';
+    const message = document.createElement('p');
+    message.id = 'guest-import-msg';
+    message.className = 'muted';
+    const row = document.createElement('div');
+    row.className = 'nav-row';
+    const yes = document.createElement('button');
+    yes.id = 'guest-import-yes';
+    yes.type = 'button';
+    yes.className = 'btn';
+    yes.textContent = 'Import into this account';
+    const no = document.createElement('button');
+    no.id = 'guest-import-no';
+    no.type = 'button';
+    no.className = 'btn secondary';
+    no.textContent = 'Keep separate as guest data';
+    yes.addEventListener('click', () => importGuestData(userId, snapshot.fingerprint));
+    no.addEventListener('click', () => { rememberImportDeclined(userId, snapshot.fingerprint); hideGuestPrompt(); });
+    row.append(yes, no);
+    card.append(title, text, message, row);
+    const host = document.querySelector('main');
+    if (host) host.insertBefore(card, host.firstChild); else document.body.appendChild(card);
+  }
+  async function importGuestData(userId, fingerprint) {
+    if (cloudUserId !== userId || storageScope !== scopeFor(userId)) { hideGuestPrompt(); return; }
+    const result = await claimGuestDataLocked(userId, fingerprint);
+    if (cloudUserId !== userId || storageScope !== scopeFor(userId)) return; // the account changed while waiting
+    const message = byId('guest-import-msg');
+    if (!result.ran) {
+      if (message) {
+        message.textContent = result.reason === 'busy'
+          ? 'Another tab is importing guest data right now. Try again in a moment.'
+          : 'This browser cannot coordinate imports between tabs, so nothing was imported. Your guest data was not changed.';
+      }
+      return;
+    }
+    if (result.value === 'changed') { // the guest data changed since the question was shown: ask again
+      const current = readGuestSnapshot();
+      if (current.hasData) showGuestPrompt(userId, current); else hideGuestPrompt();
+      return;
+    }
+    if (result.value !== true) {
+      const open = readClaim();
+      if (!(open && open.status === 'cleanup' && open.userId === userId)) {
+        if (message) message.textContent = 'Could not import on this device. Your guest data was not changed.';
+        return;
+      }
+      // Imported and verified; only the removal of the guest copy is still pending and resumes on the next sign-in.
+    }
+    hideGuestPrompt();
+    refreshSmartKitchenViews();
+    scheduleCloudSync();
+  }
+
   async function handleCloudSession(user) {
     const version = ++cloudSessionVersion;
     clearTimeout(syncTimer);
     cloudReady = false;
     cloudUserId = user && user.id ? user.id : null;
+    switchStorageScope(cloudUserId); // before any await: late responses of the previous session fail the version check
+    if (cloudUserId) {
+      // Guest data is never imported silently. Only an interrupted claim that this same account
+      // already agreed to is resumed; otherwise the account is asked, and its own data stays usable meanwhile.
+      let decision = guestImportDecision(cloudUserId);
+      if (decision.action === 'resume') {
+        const resumingFor = cloudUserId;
+        await claimGuestDataLocked(resumingFor); // does nothing if another tab holds the lock or locks are unsupported
+        if (version !== cloudSessionVersion) return;
+        decision = guestImportDecision(resumingFor);
+        if (decision.action === 'resume') decision = { action: 'none' }; // still unfinished: retried on the next sign-in
+      }
+      if (decision.action === 'ask') showGuestPrompt(cloudUserId, decision.snapshot); else hideGuestPrompt();
+      refreshSmartKitchenViews();
+    }
     if (!cloudUserId) {
       syncMessage('Sign in to sync your recipes, shopping list and pantry across devices. Guests keep a local copy.');
       return;
@@ -3566,7 +3956,7 @@ const SLEVELS = [
       .eq('user_id', userId)
       .maybeSingle();
 
-    if (version !== cloudSessionVersion) return;
+    if (version !== cloudSessionVersion || storageScope !== scopeFor(userId)) return;
     if (error) {
       cloudUserId = null;
       syncMessage('Could not sync right now. Your data remains on this device.');
@@ -3578,8 +3968,8 @@ const SLEVELS = [
     const mergedShopping = mergeShopping(shopping(), data && data.shopping_list, mergedDeletions);
     const mergedPantry = mergePantry(pantry(), data && data.pantry);
     applyingCloudData = true;
-    const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
-    const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    const cookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
+    const shoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
     const pantrySaved = writePantry(mergedPantry);
     const deletionsSaved = writeTombstones(mergedDeletions);
     applyingCloudData = false;
@@ -3616,7 +4006,7 @@ const SLEVELS = [
     // Read the remote snapshot first so a stale device cannot overwrite newer cloud data.
     const { data, error } = await client.from('smart_kitchen_data')
       .select('cookbook, shopping_list, deleted_items, pantry').eq('user_id', userId).maybeSingle();
-    if (error || userId !== cloudUserId || !data) {
+    if (error || userId !== cloudUserId || storageScope !== scopeFor(userId) || !data) {
       if (error) syncMessage('Could not refresh from cloud. Your device copy is unchanged.');
       return;
     }
@@ -3627,8 +4017,8 @@ const SLEVELS = [
     const mergedPantry = mergePantry(pantry(), Array.isArray(data.pantry) ? data.pantry : []);
 
     applyingCloudData = true;
-    const cookbookSaved = writeArray(COOKBOOK_KEY, mergedCookbook);
-    const shoppingSaved = writeArray(SHOPPING_KEY, mergedShopping);
+    const cookbookSaved = writeArray(storageKey('cookbook'), mergedCookbook);
+    const shoppingSaved = writeArray(storageKey('shopping'), mergedShopping);
     const pantrySaved = writePantry(mergedPantry);
     const deletionsSaved = writeTombstones(mergedDeletions);
     applyingCloudData = false;
@@ -3652,6 +4042,10 @@ const SLEVELS = [
     handleCloudSession(event.detail && event.detail.user);
   });
   window.addEventListener('focus', refreshCloudData);
+  window.addEventListener('online', () => {
+    const user = window.FC && window.FC.S && window.FC.S.user;
+    if (user && !cloudReady) handleCloudSession(user); else refreshCloudData();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refreshCloudData();
   });
@@ -3693,7 +4087,7 @@ const SLEVELS = [
     copy.saved_at = new Date().toISOString();
     const list = cookbook().filter(item => recipeKey(item) !== recipeKey(copy));
     list.unshift(copy);
-    if (!writeArray(COOKBOOK_KEY, list.slice(0, 100))) return;
+    if (!writeArray(storageKey('cookbook'), list.slice(0, 100))) return;
     clearTombstone('cookbook', recipeKey(copy));
     setStatus('Saved! You can find this dish in My cookbook.');
     updateCounts();
@@ -3728,7 +4122,7 @@ const SLEVELS = [
     });
     if (!added) setStatus('Those ingredients are already on your shopping list.');
     else setStatus(added + (added === 1 ? ' ingredient added' : ' ingredients added') + ' to your shopping list.');
-    if (writeArray(SHOPPING_KEY, list)) {
+    if (writeArray(storageKey('shopping'), list)) {
       keysToRestore.forEach(key => clearTombstone('shopping', key));
       updateCounts();
       renderShopping();
@@ -3782,7 +4176,7 @@ const SLEVELS = [
         const key = recipeKey(dish);
         if (!recordDeletion('cookbook', key)) return;
         const next = cookbook().filter(item => recipeKey(item) !== key);
-        if (writeArray(COOKBOOK_KEY, next)) { renderCookbook(); updateCounts(); }
+        if (writeArray(storageKey('cookbook'), next)) { renderCookbook(); updateCounts(); }
       });
       actions.append(cook, add, remove);
       body.append(title, meta, actions);
@@ -3807,7 +4201,7 @@ const SLEVELS = [
       check.setAttribute('aria-label', 'Mark ' + item.name + ' as purchased');
       check.addEventListener('change', () => {
         const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked: check.checked, updated_at: new Date().toISOString() } : entry);
-        if (writeArray(SHOPPING_KEY, updated)) { renderShopping(); updateCounts(); }
+        if (writeArray(storageKey('shopping'), updated)) { renderShopping(); updateCounts(); }
       });
       const name = document.createElement('span'); name.className = 'shopping-name';
       const strong = document.createElement('b'); strong.textContent = item.name;
@@ -3817,7 +4211,7 @@ const SLEVELS = [
       const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
       remove.addEventListener('click', () => {
         if (!recordDeletion('shopping', shoppingItemKey(item))) return;
-        if (writeArray(SHOPPING_KEY, shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); }
+        if (writeArray(storageKey('shopping'), shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); }
       });
       row.append(check, name, amount, remove);
       box.appendChild(row);
@@ -4097,7 +4491,7 @@ const SLEVELS = [
       input.value = ''; setStatus('That item is already on your list.'); return;
     }
     list.push({ id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), name, amount: '', unit: '', source: '', checked: false, added_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-    if (writeArray(SHOPPING_KEY, list)) {
+    if (writeArray(storageKey('shopping'), list)) {
       clearTombstone('shopping', [normalize(name), '', ''].join('|'));
       input.value = ''; renderShopping(); updateCounts();
     }
@@ -4106,14 +4500,14 @@ const SLEVELS = [
     const checked = shopping().filter(item => item.checked);
     const tombstones = checked.map(item => ({ type: 'shopping', key: shoppingItemKey(item), deleted_at: new Date().toISOString() }));
     if (tombstones.length && !writeTombstones(mergeTombstones(deletedItems(), tombstones))) return;
-    if (writeArray(SHOPPING_KEY, shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); }
+    if (writeArray(storageKey('shopping'), shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); }
   });
   byId('save-finish-recipe')?.addEventListener('click', () => saveRecipe(typeof currentDish !== 'undefined' ? currentDish : null));
   byId('add-finish-shopping')?.addEventListener('click', () => addIngredients(typeof currentDish !== 'undefined' ? currentDish : null));
   byId('smart-finish-status')?.addEventListener('click', () => {});
   window.addEventListener('storage', event => {
-    if (event.key === COOKBOOK_KEY || event.key === SHOPPING_KEY) { updateCounts(); renderCookbook(); renderShopping(); }
-    if (event.key === PANTRY_KEY || event.key === null) { renderPantry(); updateCounts(); }
+    if (event.key === storageKey('cookbook') || event.key === storageKey('shopping')) { updateCounts(); renderCookbook(); renderShopping(); }
+    if (event.key === storageKey('pantry') || event.key === null) { renderPantry(); updateCounts(); }
   });
 
   const pantryPurchasedInput = byId('pantry-purchased');
