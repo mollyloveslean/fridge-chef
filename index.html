@@ -514,6 +514,16 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .smart-recipe h3{font-size:1.12rem;margin-bottom:7px}
 .smart-recipe-meta{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
 .smart-recipe-actions{display:flex;gap:8px;flex-wrap:wrap}
+.recipe-match{font-size:.82rem;line-height:1.45;margin:0 0 10px;color:var(--muted)}
+.recipe-match b{display:block;color:var(--ink);font-size:.84rem;margin-bottom:2px}
+.recipe-match p{margin:2px 0 0}
+.recipe-match .match-have{color:#2f7d3a}
+.recipe-match .match-miss{color:#b4491f}
+.pantry-recipes{margin:16px 0}
+.pantry-recipes h4{font-family:var(--font-head);margin-bottom:4px}
+.pantry-recipes .btn{margin-top:10px}
+.pantry-recipes .btn[disabled]{opacity:.6;cursor:progress}
+.smart-action-status.error{color:#b3261e}
 .smart-recipe-actions .btn{padding:9px 13px;font-size:.82rem}
 .smart-empty{padding:34px 20px;text-align:center;background:var(--card);border:1px dashed var(--line);border-radius:18px;color:var(--muted)}
 .smart-empty b{display:block;color:var(--ink);font:700 1.2rem var(--font-head);margin-bottom:5px}
@@ -727,6 +737,8 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
     </div>
     <section id='smart-cookbook-panel'>
       <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Synced across devices when you are signed in. Guests keep a local copy.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
+      <p class='smart-safety-note cookbook-match-note' id='cookbook-match-note'></p>
+      <p class='smart-action-status' id='cookbook-status' role='status' aria-live='polite'></p>
       <div id='cookbook-list'></div>
     </section>
     <section id='smart-shopping-panel' hidden>
@@ -739,6 +751,15 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <div class='smart-toolbar pantry-toolbar'>
         <div><h3>My pantry</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Track what you have, when you bought it and when it expires.</p></div>
         <span class='pantry-local-note'>Local copy · syncs when signed in</span>
+      </div>
+      <div class='panel pantry-recipes' id='pantry-recipes'>
+        <h4>Cook with what you have</h4>
+        <p class='muted'>Get up to three recipe ideas based on the non-expired ingredients in your pantry. Nothing is generated until you tap the button.</p>
+        <button class='btn' id='pantry-generate' type='button'>Generate recipes with my ingredients</button>
+        <p class='smart-action-status' id='pantry-recipes-status' role='status' aria-live='polite'></p>
+        <p class='smart-action-status' id='pantry-recipes-notice' role='status' aria-live='polite'></p>
+        <div id='pantry-recipes-results'></div>
+        <p class='smart-safety-note'>When you tap the button, your pantry list (names, amounts, categories, expiry dates) and your cooking preferences are sent to the Fridge Chef server and Google&rsquo;s AI. Recipes are AI suggestions: check allergens, cooking times and food safety yourself.</p>
       </div>
       <form class='pantry-form panel' id='pantry-form'>
         <div class='pantry-fields'>
@@ -3600,6 +3621,328 @@ const SLEVELS = [
     }, 500);
   }
 
+  // ---- Pantry matching: local and deterministic, ingredient NAMES only -------------------------------
+  // Exact match after normalising case, whitespace, punctuation and diacritics, plus a small explicit
+  // English/Romanian alias list. No fuzzy matching, no quantity checks, no unit conversion, no AI.
+  const matchKey = value => String(value == null ? '' : value)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim().replace(/\s+/g, ' ');
+  const INGREDIENT_ALIASES = [
+    ['tomato', 'tomatoes', 'tomate', 'rosie', 'rosii'],
+    ['potato', 'potatoes', 'cartof', 'cartofi'],
+    ['onion', 'onions', 'yellow onion', 'ceapa', 'ceapa galbena'],
+    ['red onion', 'red onions', 'ceapa rosie'],
+    ['garlic', 'garlic clove', 'garlic cloves', 'usturoi', 'catei de usturoi'],
+    ['carrot', 'carrots', 'morcov', 'morcovi'],
+    ['cucumber', 'cucumbers', 'castravete', 'castraveti'],
+    ['bell pepper', 'bell peppers', 'ardei', 'ardei gras'],
+    ['egg', 'eggs', 'ou', 'oua'],
+    ['milk', 'whole milk', 'skim milk', 'skimmed milk', 'lapte', 'lapte integral'],
+    ['butter', 'unt'],
+    ['cheese', 'branza'],
+    ['flour', 'plain flour', 'all purpose flour', 'faina'],
+    ['sugar', 'zahar'],
+    ['salt', 'sare'],
+    ['rice', 'orez'],
+    ['pasta', 'paste', 'paste fainoase'],
+    ['chicken', 'pui', 'carne de pui'],
+    ['chicken breast', 'piept de pui'],
+    ['olive oil', 'ulei de masline'],
+    ['oil', 'vegetable oil', 'ulei', 'ulei vegetal'],
+    ['bread', 'paine'],
+    ['mushroom', 'mushrooms', 'ciuperca', 'ciuperci'],
+    ['cabbage', 'varza'],
+    ['apple', 'apples', 'mar', 'mere'],
+    ['lemon', 'lemons', 'lamaie', 'lamai'],
+    ['corn', 'sweet corn', 'porumb'],
+    ['eggplant', 'eggplants', 'aubergine', 'vanata', 'vinete'],
+    ['zucchini', 'courgette', 'dovlecel', 'dovlecei'],
+    ['spinach', 'spanac'],
+    ['yogurt', 'yoghurt', 'iaurt'],
+    ['cream', 'smantana']
+  ];
+  const ALIAS_LOOKUP = new Map();
+  INGREDIENT_ALIASES.forEach(group => group.forEach(name => {
+    const key = matchKey(name);
+    if (!ALIAS_LOOKUP.has(key)) ALIAS_LOOKUP.set(key, matchKey(group[0]));
+  }));
+  const canonicalIngredient = name => { const key = matchKey(name); return ALIAS_LOOKUP.get(key) || key; };
+
+  const isPantryExpired = item => pantryExpiryInfo(item && item.expiresAt).className === 'expired';
+  // Deleted entries and entries whose expiry date is in the past are never used.
+  const usablePantryItems = (items = pantry()) =>
+    (items || []).filter(item => item && String(item.name || '').trim() && !item.deletedAt && !isPantryExpired(item));
+
+  // Recipe ingredients may be plain strings or { name, amount, unit } objects.
+  function recipeIngredientList(dish) {
+    const raw = dish && Array.isArray(dish.ingredients) ? dish.ingredients : [];
+    return raw.map(item => {
+      const source = typeof item === 'string' ? { name: item } : (item && typeof item === 'object' ? item : null);
+      const name = source ? String(source.name == null ? '' : source.name).trim() : '';
+      return name ? { name, amount: source.amount == null ? '' : source.amount, unit: String(source.unit || '').trim() } : null;
+    }).filter(Boolean);
+  }
+  function matchIngredients(ingredients, pantryItems) {
+    const have = new Set(usablePantryItems(pantryItems).map(item => canonicalIngredient(item.name)));
+    const matched = [], missing = [];
+    recipeIngredientList({ ingredients }).forEach(ing => (have.has(canonicalIngredient(ing.name)) ? matched : missing).push(ing));
+    return { matched, missing, total: matched.length + missing.length };
+  }
+  const matchRecipeToPantry = dish => matchIngredients(dish && dish.ingredients, pantry());
+  // Pure and read-only: lets the tests check the matcher without touching any stored data.
+  window.FridgeChefMatch = Object.freeze({ normalize: matchKey, match: matchIngredients });
+
+  function matchElement(analysis, usableCount) {
+    const box = document.createElement('div');
+    box.className = 'recipe-match';
+    if (!analysis.total) { box.textContent = 'No ingredient list is saved with this recipe.'; return box; }
+    if (!usableCount) { box.textContent = 'Add ingredients that have not expired to your pantry to see what you already have.'; return box; }
+    const head = document.createElement('b');
+    head.textContent = analysis.matched.length + ' of ' + analysis.total + ' ingredients found in your pantry';
+    box.appendChild(head);
+    const line = (className, label, list) => {
+      if (!list.length) return;
+      const row = document.createElement('p');
+      row.className = className;
+      row.textContent = label + list.map(item => item.name).join(', ');
+      box.appendChild(row);
+    };
+    line('match-have', 'In pantry: ', analysis.matched);
+    line('match-miss', 'Missing: ', analysis.missing);
+    return box;
+  }
+
+  // Adds ONLY the ingredients the pantry matcher reports as missing. Skips anything already on the list,
+  // and restores an entry that was deleted earlier (its deletion marker is cleared), like addIngredients().
+  function addMissingIngredients(dish, notify) {
+    const say = typeof notify === 'function' ? notify : setStatus;
+    if (!recipeIngredientList(dish).length) {
+      say('This recipe has no ingredient list to compare with your pantry.');
+      return Promise.resolve(false);
+    }
+    return runStorageMutation(() => {
+      const analysis = matchRecipeToPantry(dish);        // read inside the mutation: always the current pantry
+      if (!analysis.missing.length) { say('You already have every ingredient in your pantry. Nothing was added.'); return true; }
+      const list = shopping();
+      const waiting = new Set(list.filter(item => item && !item.checked).map(item => canonicalIngredient(item.name)));
+      const known = new Set(list.map(item => shoppingItemKey(item || {})));
+      const restore = [];
+      let added = 0;
+      analysis.missing.forEach(ing => {
+        const amount = ing.amount == null ? '' : String(ing.amount);
+        const key = shoppingItemKey({ name: ing.name, amount, unit: ing.unit });
+        if (known.has(key) || waiting.has(canonicalIngredient(ing.name))) return;
+        known.add(key);
+        waiting.add(canonicalIngredient(ing.name));
+        restore.push(key);
+        const now = new Date().toISOString();
+        list.push({
+          id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
+          name: ing.name, amount, unit: ing.unit, source: String(dish.name || 'Recipe'), checked: false,
+          added_at: now, updated_at: now
+        });
+        added++;
+      });
+      if (!added) { say('The missing ingredients are already on your shopping list.'); return true; }
+      if (!writeArray(storageKey('shopping'), list)) { say('Could not update your shopping list. Please try again.'); return false; }
+      restore.forEach(key => clearTombstone('shopping', key));
+      updateCounts();
+      renderShopping();
+      say(added + (added === 1 ? ' missing ingredient' : ' missing ingredients') + ' added to your shopping list.');
+      return true;
+    });
+  }
+
+  // ---- AI recipes from the pantry: only when the person taps the button -------------------------------
+  const generated = { state: 'idle', dishes: [], message: '', notice: '' }; // idle | loading | error | empty | ready
+  let generationToken = 0, generationAbort = null;
+
+  function resetGeneratedRecipes() {
+    generationToken++;
+    if (generationAbort) { try { generationAbort.abort(); } catch (error) { /* already finished */ } generationAbort = null; }
+    generated.state = 'idle'; generated.dishes = []; generated.message = ''; generated.notice = '';
+    renderGeneratedRecipes();
+  }
+
+  // Limits of POST /pantry-recipes (server.py). One value outside them would reject the whole request.
+  const PANTRY_REQUEST_MAX_ITEMS = 100;
+  function pantryRecipeRequest(usable = usablePantryItems()) {
+    const prefs = typeof cookingPrefs !== 'undefined' && cookingPrefs ? cookingPrefs : {};
+    // validPantryDate() accepts an empty value, so an undated item needs its own check.
+    const expiry = item => item.expiresAt && validPantryDate(item.expiresAt) ? item.expiresAt : null;
+    const rank = item => expiry(item) || '9999-99-99'; // undated items come last
+    const soonestFirst = usable.slice().sort((a, b) => rank(a).localeCompare(rank(b)));
+    return {
+      pantry: soonestFirst.slice(0, PANTRY_REQUEST_MAX_ITEMS).map(item => {
+        const quantity = Number(item.quantity);
+        return {
+          name: String(item.name).trim().slice(0, 80).trim(),
+          quantity: quantity > 0 && quantity <= 100000 ? quantity : null,
+          unit: String(item.unit || 'item').slice(0, 20),
+          category: String(item.category || 'other').slice(0, 30),
+          expiresAt: expiry(item),
+          deletedAt: null
+        };
+      }),
+      preferences: {
+        diet: typeof prefs.diet === 'string' ? prefs.diet : 'none',
+        allergens: Array.isArray(prefs.allergens) ? prefs.allergens.slice() : [],
+        goals: Array.isArray(prefs.goals) ? prefs.goals.slice() : []
+      },
+      lang: navigator.language || 'en'
+    };
+  }
+
+  // Basic checks on what the server sent: the backend validates too, but nothing is trusted blindly.
+  const cleanText = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '';
+  const numberOr = (value, fallback, max) => { const n = Number(value); return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : fallback; };
+  function validateGeneratedDish(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = cleanText(raw.name, 120);
+    if (!name) return null;
+    const ingredients = (Array.isArray(raw.ingredients) ? raw.ingredients.slice(0, 60) : []).map(item => {
+      if (!item || typeof item !== 'object') return null;
+      const ingredient = cleanText(item.name, 100);
+      if (!ingredient) return null;
+      const amount = typeof item.amount === 'number' && Number.isFinite(item.amount) ? item.amount : cleanText(String(item.amount == null ? '' : item.amount), 20);
+      return { name: ingredient, amount, unit: cleanText(item.unit, 20) };
+    }).filter(Boolean);
+    const steps = (Array.isArray(raw.steps) ? raw.steps.slice(0, 30) : []).map(step => {
+      const text = cleanText(step && step.text, 500);
+      return text ? { text, timer_minutes: numberOr(step.timer_minutes, 0, 600) } : null;
+    }).filter(Boolean);
+    if (!ingredients.length || !steps.length) return null;
+    return {
+      name,
+      emoji: Array.from(cleanText(raw.emoji, 16)).slice(0, 3).join('') || '🍽️',
+      search_term: cleanText(raw.search_term, 80) || name,
+      time_minutes: numberOr(raw.time_minutes, 0, 1440),
+      difficulty: cleanText(raw.difficulty, 20) || 'easy',
+      servings: Math.max(1, numberOr(raw.servings, 2, 100)),
+      calories: numberOr(raw.calories, 0, 20000),
+      protein_g: numberOr(raw.protein_g, 0, 2000),
+      carbs_g: numberOr(raw.carbs_g, 0, 2000),
+      fat_g: numberOr(raw.fat_g, 0, 2000),
+      ingredients, steps,
+      plating_tip: cleanText(raw.plating_tip, 300)
+    };
+  }
+
+  async function generatePantryRecipes() {
+    if (generated.state === 'loading') return;
+    const usable = usablePantryItems();
+    const payload = pantryRecipeRequest(usable);
+    generated.notice = usable.length > payload.pantry.length
+      ? 'You have ' + usable.length + ' usable ingredients. Only the ' + payload.pantry.length + ' that expire soonest were sent.'
+      : '';
+    if (!payload.pantry.length) {
+      generated.state = 'idle'; generated.dishes = [];
+      generated.message = 'Add at least one ingredient that has not expired before generating recipes.';
+      renderGeneratedRecipes();
+      return;
+    }
+    const requestScope = storageScope, token = ++generationToken;
+    const controller = new AbortController();
+    generationAbort = controller;
+    const timer = setTimeout(() => controller.abort(), 75000);
+    generated.state = 'loading'; generated.dishes = []; generated.message = '';
+    renderGeneratedRecipes();
+    const stale = () => token !== generationToken || storageScope !== requestScope;
+    try {
+      const response = await fetch('/pantry-recipes', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal
+      });
+      let data = null;
+      try { data = await response.json(); } catch (error) { data = null; }
+      if (stale()) return;                                   // another account or a newer request took over
+      if (!response.ok || (data && data.error)) {
+        throw new Error(cleanText(data && data.error, 200) || 'The recipe service returned an error. Please try again in a moment.');
+      }
+      if (!data || !Array.isArray(data.dishes)) throw new Error('The recipe service answered in an unexpected format. Please try again.');
+      const dishes = data.dishes.map(validateGeneratedDish).filter(Boolean).slice(0, 3);
+      if (!data.dishes.length) {
+        generated.state = 'empty'; generated.message = 'No recipes came back for these ingredients. Try adding more ingredients, then try again.';
+      } else if (!dishes.length) {
+        throw new Error('The recipe suggestions were incomplete. Please try again.');
+      } else {
+        generated.state = 'ready'; generated.dishes = dishes; generated.message = '';
+      }
+    } catch (error) {
+      if (stale()) return;
+      generated.state = 'error'; generated.dishes = [];
+      generated.message = error && error.name === 'AbortError'
+        ? 'The recipe request took too long. Please try again.'
+        : (typeof friendlyError === 'function' ? friendlyError(error) : String(error && error.message || 'Something went wrong.'));
+    } finally {
+      clearTimeout(timer);
+      if (generationAbort === controller) generationAbort = null;
+    }
+    renderGeneratedRecipes();
+  }
+
+  function generatedCard(dish, usableCount) {
+    const row = document.createElement('article');
+    row.className = 'smart-recipe generated-recipe';
+    const photo = document.createElement('div'); photo.className = 'photo'; photo.textContent = dish.emoji || '🍽️';
+    const body = document.createElement('div');
+    const title = document.createElement('h3'); title.textContent = dish.name;
+    const meta = document.createElement('div'); meta.className = 'smart-recipe-meta';
+    [dish.time_minutes ? dish.time_minutes + ' min' : '', dish.difficulty, dish.servings ? dish.servings + (dish.servings === 1 ? ' serving' : ' servings') : '',
+      dish.calories ? dish.calories + ' kcal' : ''].filter(Boolean).forEach(label => {
+      const span = document.createElement('span'); span.className = 'badge'; span.textContent = label; meta.appendChild(span);
+    });
+    const button = (className, label, handler) => {
+      const el = document.createElement('button'); el.className = className; el.type = 'button'; el.textContent = label;
+      el.addEventListener('click', handler); return el;
+    };
+    const actions = document.createElement('div'); actions.className = 'smart-recipe-actions';
+    actions.append(
+      button('btn', 'View recipe', () => {
+        if (typeof window.startCooking === 'function') {
+          window.startCooking(dish, 'smart-kitchen');
+          const backText = byId('back-text'); if (backText) backText.textContent = 'Back to Smart Kitchen';
+        } else { generated.notice = 'The cooking screen could not be opened. Reload the app and try again.'; renderGeneratedRecipes(); }
+      }),
+      (() => {
+        const saved = isSaved(dish);
+        const save = button('btn secondary', saved ? '✓ Saved to My Cookbook' : '♡ Save to My Cookbook', () => {
+          Promise.resolve(saveRecipe(dish)).then(ok => {
+            generated.notice = ok ? 'Saved to My Cookbook.' : 'Could not save this recipe. Please try again.';
+            renderGeneratedRecipes();
+          });
+        });
+        save.disabled = saved;
+        return save;
+      })()
+    );
+    if (usableCount) {
+      actions.append(button('btn secondary', 'Add missing to shopping list', () => addMissingIngredients(dish, message => {
+        generated.notice = message; renderGeneratedRecipes();
+      })));
+    }
+    body.append(title, meta, matchElement(matchRecipeToPantry(dish), usableCount), actions);
+    row.append(photo, body);
+    return row;
+  }
+
+  function renderGeneratedRecipes() {
+    const button = byId('pantry-generate'), status = byId('pantry-recipes-status'), box = byId('pantry-recipes-results');
+    if (!button || !status || !box) return;
+    const loading = generated.state === 'loading';
+    button.disabled = loading;
+    button.setAttribute('aria-busy', String(loading));
+    button.textContent = loading ? 'Generating…' : 'Generate recipes with my ingredients';
+    status.textContent = loading ? 'Cooking up ideas from your pantry…' : generated.message;
+    status.className = 'smart-action-status' + (generated.state === 'error' ? ' error' : '');
+    const notice = byId('pantry-recipes-notice'); if (notice) notice.textContent = generated.notice;
+    box.innerHTML = '';
+    if (generated.state !== 'ready') return;
+    const usableCount = usablePantryItems().length;
+    generated.dishes.forEach(dish => box.appendChild(generatedCard(dish, usableCount)));
+  }
+
   function refreshSmartKitchenViews() {
     updateCounts();
     renderCookbook();
@@ -3615,6 +3958,7 @@ const SLEVELS = [
     pantryEditingId = null;
     resetPantryForm();
     hideGuestPrompt();
+    resetGeneratedRecipes(); // generated recipes belong to the previous account's pantry
     refreshSmartKitchenViews();
     return true;
   }
@@ -4184,6 +4528,10 @@ const SLEVELS = [
     const box = byId('cookbook-list');
     if (!box) return;
     box.innerHTML = '';
+    const usableCount = usablePantryItems().length;
+    const note = byId('cookbook-match-note');
+    if (note) note.textContent = 'Pantry match compares ingredient names only (' + usableCount + ' usable pantry ' +
+      (usableCount === 1 ? 'item' : 'items') + '). It does not check quantities or convert units, so check the amounts before you cook.';
     const query = normalize(byId('cookbook-search')?.value);
     const list = cookbook().filter(item => !query || normalize(item.name).includes(query));
     if (!list.length) {
@@ -4223,8 +4571,18 @@ const SLEVELS = [
           return false;
         });
       });
-      actions.append(cook, add, remove);
-      body.append(title, meta, actions);
+      const analysis = matchRecipeToPantry(dish);
+      actions.append(cook, add);
+      if (usableCount) {
+        const addMissing = document.createElement('button'); addMissing.className = 'btn secondary'; addMissing.type = 'button';
+        addMissing.textContent = 'Add missing';
+        addMissing.addEventListener('click', () => addMissingIngredients(dish, message => {
+          const status = byId('cookbook-status'); if (status) status.textContent = message;
+        }));
+        actions.append(addMissing);
+      }
+      actions.append(remove);
+      body.append(title, meta, matchElement(analysis, usableCount), actions);
       row.append(photo, body);
       box.appendChild(row);
     });
@@ -4354,6 +4712,8 @@ const SLEVELS = [
   }
 
   function renderPantry() {
+    renderCookbook();           // pantry matches and generated recipe cards follow the pantry
+    renderGeneratedRecipes();
     const box = byId('pantry-list');
     if (!box) return;
     const allItems = pantry().filter(item => item && !item.deletedAt);
@@ -4552,6 +4912,7 @@ const SLEVELS = [
   document.querySelectorAll('[data-smart-tab]').forEach(button => button.addEventListener('click', () => setSmartTab(button.dataset.smartTab)));
   document.querySelectorAll('[data-go="smart-kitchen"]').forEach(button => button.addEventListener('click', renderSmartKitchen));
   byId('cookbook-search')?.addEventListener('input', renderCookbook);
+  byId('pantry-generate')?.addEventListener('click', generatePantryRecipes);
   byId('shopping-add-form')?.addEventListener('submit', event => {
     event.preventDefault();
     const input = byId('shopping-custom-input');
