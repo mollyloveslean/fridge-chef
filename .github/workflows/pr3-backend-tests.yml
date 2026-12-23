@@ -10,6 +10,7 @@ on:
     paths:
       - 'server.py'
       - 'tests/test_pantry_recipes.py'
+      - 'tests/test_pantry_recipes_frontend.py'
       - 'tests/test_account_isolation.py'
       - 'index.html'
       - '.github/workflows/pr3-backend-tests.yml'
@@ -46,5 +47,5 @@ jobs:
       - name: Install Chromium for browser tests
         run: python -m playwright install --with-deps chromium
 
-      - name: Run pantry API and account-isolation suites
-        run: python -m pytest tests/test_pantry_recipes.py tests/test_account_isolation.py -q
+      - name: Run pantry API, pantry frontend and account-isolation suites
+        run: python -m pytest tests/test_pantry_recipes.py tests/test_pantry_recipes_frontend.py tests/test_account_isolation.py -q
