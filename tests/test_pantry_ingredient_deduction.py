@@ -512,22 +512,25 @@ def test_stale_pantry_edit_in_another_tab_cannot_restore_partially_or_fully_dedu
     scenarios = ((1000, 200, 800, False), (200, 200, 200, True))
     for initial, consumed, expected_quantity, should_be_deleted in scenarios:
         with iso.two_tabs() as (cooking, editing):
-            flour = lot('f', 'flour', initial, 'g')
-            seed(cooking, flour)
-            seed(editing, flour)
-            assert records(editing)['f'] == records(cooking)['f']
-            # Reload so the edit tab initializes its pantry view from the seeded localStorage snapshot.
-            editing.reload()
-            editing.wait_for_timeout(400)
-            editing.evaluate(iso.MOCK)
+            # Create the entry through the real pantry form so the edit tab has a rendered row.
             pf.open_tab(editing, 'pantry')
-            editing.locator('#pantry-list [aria-label="Edit Flour"]').wait_for(state='visible')
+            editing.fill('#pantry-name', 'Flour')
+            editing.fill('#pantry-quantity', str(initial))
+            editing.select_option('#pantry-unit', 'g')
+            editing.fill('#pantry-purchased', pf.TODAY)
+            editing.fill('#pantry-expires', '')
+            editing.click('#pantry-save')
+            editing.wait_for_timeout(150)
+            flour = next(iter(records(editing).values()))
+            item_id = flour['id']
+            seed(cooking, flour)
+            assert records(cooking)[item_id] == flour
             editing.click('#pantry-list [aria-label="Edit Flour"]')
             assert editing.input_value('#pantry-quantity') == str(initial)
 
             review(cooking, ing('Flour', consumed, 'g'))
             confirm(cooking)
-            after_deduction = records(cooking)['f']
+            after_deduction = records(cooking)[item_id]
             assert after_deduction['quantity'] == expected_quantity
             assert bool(after_deduction.get('deletedAt')) is should_be_deleted
 
@@ -535,7 +538,7 @@ def test_stale_pantry_edit_in_another_tab_cannot_restore_partially_or_fully_dedu
             editing.click('#pantry-save')
             editing.wait_for_timeout(150)
 
-            after_stale_save = records(editing)['f']
+            after_stale_save = records(editing)[item_id]
             assert after_stale_save == after_deduction
             assert bool(after_stale_save.get('deletedAt')) is should_be_deleted
             assert editing.input_value('#pantry-name') == ''
