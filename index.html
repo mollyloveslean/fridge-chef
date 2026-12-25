@@ -143,6 +143,34 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .finish-emoji{font-size:3.4rem}
 .finish-text h1{font-size:clamp(2.4rem,5vw,3.4rem);margin:6px 0 8px;font-weight:800}
 
+/* Pantry deduction review */
+.deduct-panel{grid-column:1/-1;margin:0;min-width:0}
+.deduct-panel[hidden]{display:none}
+.deduct-panel h2{font-family:var(--font-head);font-size:1.3rem;margin:0 0 8px}
+.deduct-panel p{margin:8px 0;overflow-wrap:anywhere}
+.deduct-notice{font-weight:700;color:var(--accent-dark)}
+.deduct-table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.92rem}
+.deduct-table th,.deduct-table td{text-align:left;vertical-align:top;padding:10px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.deduct-table th{font-size:.8rem;color:var(--muted)}
+.deduct-name{display:block;font-weight:700}
+.deduct-detail{display:block;font-size:.8rem;font-weight:400;color:var(--muted)}
+.deduct-status{font-weight:700;color:var(--accent-dark)}
+.deduct-status.ready{color:#157a52}
+.deduct-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-top:16px}
+.deduct-actions [hidden]{display:none}
+.smart-finish-actions .btn[disabled],.deduct-actions .btn[disabled]{opacity:.55;cursor:default;transform:none}
+@media(prefers-color-scheme:dark){.deduct-notice,.deduct-status{color:#ff9a6e}.deduct-status.ready{color:#5fe0a8}}
+@media(max-width:640px){
+  .deduct-table,.deduct-table tbody,.deduct-table tr,.deduct-table td{display:block}
+  .deduct-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .deduct-table tr{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px}
+  .deduct-table td{display:flex;justify-content:space-between;gap:12px;border:none;padding:3px 0;text-align:right}
+  .deduct-table td::before{content:attr(data-label);color:var(--muted);text-align:left}
+  .deduct-table td:first-child{display:block;text-align:left}
+  .deduct-table td:first-child::before{content:none}
+  .deduct-actions{flex-direction:column}
+}
+
 /* Footer, ad strip, confetti */
 .foot{padding:28px 0 90px;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem;text-align:center}
 .ad-banner{position:fixed;left:0;right:0;bottom:0;z-index:20;text-align:center;font-size:.8rem;color:var(--muted);padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bar);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line)}
@@ -799,9 +827,11 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
         <div class='smart-finish-actions'>
           <button class='btn secondary' id='save-finish-recipe' type='button'>&#9825; Save to cookbook</button>
           <button class='btn secondary' id='add-finish-shopping' type='button'>&#128722; Add ingredients to shopping list</button>
+          <button class='btn secondary' id='review-deductions' type='button' aria-controls='deduct-panel' aria-expanded='false'>&#129530; Review pantry deductions</button>
         </div>
         <p class='smart-action-status' id='smart-finish-status' aria-live='polite'></p>
       </div>
+      <div class='panel deduct-panel' id='deduct-panel' role='region' aria-label='Pantry deductions' aria-live='polite' tabindex='-1' hidden></div>
     </div>
   </section>
 
@@ -3396,6 +3426,12 @@ const SLEVELS = [
   const byId = id => document.getElementById(id);
   let activePanel = 'cookbook';
   let pantryEditingId = null;
+  let pantryEditingSnapshot = null; // exact record opened by the edit form; rejects stale cross-tab saves
+  // Pantry deduction state. Declared here because switchStorageScope() uses it and can run during start-up.
+  let cookingSession = 0;          // grows each time a recipe is opened in cooking mode
+  let cookingScope = storageScope; // the account that opened it
+  let deductedSession = -1;        // the one session already deducted, if any
+  let deductionReview = null;      // the open preview, or null
 
   const readArray = key => {
     try {
@@ -3755,6 +3791,268 @@ const SLEVELS = [
     });
   }
 
+  // ---- Pantry deduction after cooking: read-only preview, then an explicit confirmation ----------------
+  // [unit family, size in the family's base unit]. Anything not listed here is never converted or guessed.
+  const DEDUCT_UNITS = { g: ['mass', 1], kg: ['mass', 1000], ml: ['volume', 1], l: ['volume', 1000],
+    pcs: ['count', 1], item: ['count', 1], tbsp: ['tbsp', 1], tsp: ['tsp', 1] };
+  // Amounts are compared and subtracted as whole millionths of the base unit, so decimals stay exact.
+  const DEDUCT_SCALE = 1e6;
+  const deductUnit = unit => {
+    const key = String(unit || '').trim().toLowerCase();
+    return Object.prototype.hasOwnProperty.call(DEDUCT_UNITS, key) ? DEDUCT_UNITS[key] : null;
+  };
+  const positiveNumber = value => {
+    const number = typeof value === 'number' ? value
+      : (typeof value === 'string' && /^\s*(\d+(\.\d+)?|\.\d+)\s*$/.test(value) ? Number(value) : NaN);
+    return Number.isFinite(number) && number > 0 ? number : null;
+  };
+  const scaled = (value, size) => {
+    const steps = Math.round((positiveNumber(value) || 0) * size * DEDUCT_SCALE);
+    return Number.isSafeInteger(steps) && steps > 0 ? steps : 0;
+  };
+  const amountText = (steps, size, unit) =>
+    new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(steps / (size * DEDUCT_SCALE)) + ' ' + unit;
+  // Soonest expiry first (undated last), then oldest purchase.
+  const lotOrder = item => [item.expiresAt, item.purchasedAt]
+    .map(date => date && validPantryDate(date) ? date : '9999-99-99')
+    .concat(String(item.createdAt || ''), String(item.id)).join('|');
+  // Key order must not matter: a record that went through the cloud can come back with its keys reordered.
+  const stableText = value => JSON.stringify(value, (key, part) => part && typeof part === 'object' && !Array.isArray(part)
+    ? Object.fromEntries(Object.keys(part).sort().map(name => [name, part[name]])) : part);
+
+  // Pure: reads the recipe and the pantry records it is given, changes neither.
+  function buildDeductionPlan(dish, items) {
+    const idCount = new Map();
+    items.forEach(item => { if (item && item.id) idCount.set(String(item.id), (idCount.get(String(item.id)) || 0) + 1); });
+    // A record can only be updated safely if its id identifies it alone.
+    const stock = usablePantryItems(items).filter(item => item.id && idCount.get(String(item.id)) === 1 && positiveNumber(item.quantity));
+
+    // One row per ingredient and unit family, so an ingredient listed twice cannot use the same stock twice.
+    const grouped = new Map();
+    recipeIngredientList(dish).forEach((ing, index) => {
+      const key = canonicalIngredient(ing.name);
+      const unit = deductUnit(ing.unit);
+      const need = scaled(ing.amount, unit ? unit[1] : 1);
+      const id = need && unit ? key + '|' + unit[0] : '#' + index;
+      const row = grouped.get(id);
+      if (row) { row.need += need; row.times++; return; }
+      grouped.set(id, { key, name: ing.name, need, times: 1, family: unit && unit[0], size: unit ? unit[1] : 1,
+        unit: unit ? ing.unit.toLowerCase() : ing.unit, written: String(ing.amount) });
+    });
+
+    const rows = [...grouped.values()].map(row => {
+      const same = row.key ? stock.filter(item => canonicalIngredient(item.name) === row.key) : [];
+      const lots = same.filter(item => row.family && deductUnit(item.unit)?.[0] === row.family)
+        .sort((a, b) => lotOrder(a).localeCompare(lotOrder(b)))
+        .map(item => ({ item, size: deductUnit(item.unit)[1], steps: scaled(item.quantity, deductUnit(item.unit)[1]) }));
+      const available = lots.reduce((sum, lot) => sum + lot.steps, 0);
+      const status = !row.need ? 'invalid' : !same.length ? 'missing' : !available ? 'unsupported'
+        : available < row.need ? 'insufficient' : 'ready';
+      const takes = [];
+      let left = status === 'ready' ? row.need : 0;
+      lots.forEach(lot => {
+        const used = Math.min(left, lot.steps);
+        if (!used) return;
+        left -= used;
+        takes.push({ id: String(lot.item.id), name: String(lot.item.name), expiresAt: lot.item.expiresAt || '',
+          size: lot.size, used, remaining: lot.steps - used }); // size: converts back to the entry's own unit
+      });
+      return { ...row, status, available, takes, held: same.map(item => item.quantity + ' ' + (item.unit || '(no unit)')).join(', ') };
+    });
+
+    const names = new Set(rows.map(row => row.key).filter(Boolean));
+    const related = items.filter(item => item && names.has(canonicalIngredient(item.name))).map(stableText).sort();
+    const signature = JSON.stringify([related, rows.map(row => [row.status, row.takes.map(take => [take.id, take.used])])]);
+    return { rows, signature, ready: rows.filter(row => row.status === 'ready') };
+  }
+
+  const DEDUCT_STATUS = { ready: 'Ready to deduct', insufficient: 'Insufficient quantity', missing: 'Not found in pantry',
+    unsupported: 'Unsupported unit', invalid: 'Invalid recipe amount' };
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // Closes the review, discards anything waiting for confirmation and removes the previous numbers from the page.
+  function resetDeductionReview() {
+    deductionReview = null;
+    const panel = byId('deduct-panel'), button = byId('review-deductions');
+    if (panel) { panel.textContent = ''; panel.hidden = true; }
+    if (!button) return;
+    const done = deductedSession === cookingSession, otherAccount = cookingScope !== storageScope;
+    button.disabled = done || otherAccount;
+    button.textContent = done ? '✓ Already deducted for this cook'
+      : otherAccount ? 'Account changed: cook again to deduct' : '🧺 Review pantry deductions';
+    button.setAttribute('aria-expanded', 'false');
+  }
+
+  function deductionRow(row) {
+    const tr = document.createElement('tr');
+    const cell = (label, text, className) => {
+      const td = element('td', className, text);
+      td.dataset.label = label;
+      tr.appendChild(td);
+      return td;
+    };
+    const first = cell('Ingredient');
+    first.appendChild(element('span', 'deduct-name', row.name));
+    const detail = text => first.appendChild(element('span', 'deduct-detail', text));
+    const show = steps => amountText(steps, row.size, row.unit);
+    if (row.status === 'ready') {
+      row.takes.forEach(take => {
+        if (row.takes.length === 1 && take.remaining && normalize(take.name) === normalize(row.name)) return;
+        detail(show(take.used) + ' from ' + take.name + (take.expiresAt ? ', expires ' + formatPantryDate(take.expiresAt) : '') +
+          (take.remaining ? '' : ' (used up, will be removed)'));
+      });
+    } else if (row.status === 'invalid') {
+      detail('Recipe says: ' + ([row.written, row.unit].filter(Boolean).join(' ') || 'no amount'));
+    } else {
+      detail('Recipe needs ' + (row.family ? show(row.need) : (row.written + ' ' + row.unit).trim()) +
+        (row.times > 1 ? ' (listed ' + row.times + ' times)' : ''));
+    }
+    const ready = row.status === 'ready', short = row.status === 'insufficient';
+    cell('Available', ready || short ? show(row.available) : row.status === 'unsupported' ? row.held : '—');
+    cell('To deduct', ready ? show(row.need) : '—');
+    cell('Remaining', ready ? show(row.available - row.need) : short ? show(row.available) : '—');
+    cell('Status', DEDUCT_STATUS[row.status], 'deduct-status ' + row.status);
+    return tr;
+  }
+
+  function showDeductionPreview(dish, plan, notice) {
+    const panel = byId('deduct-panel');
+    const review = deductionReview = { dish, signature: plan.signature, pending: false };
+    panel.textContent = '';
+    panel.hidden = false;
+    panel.appendChild(element('h2', '', 'Review pantry deductions'));
+    if (notice) panel.appendChild(element('p', 'deduct-notice', notice));
+    const count = plan.ready.length;
+    if (!plan.rows.length) {
+      panel.appendChild(element('p', '', 'This recipe has no ingredient list, so there is nothing to deduct.'));
+    } else {
+      panel.appendChild(element('p', 'muted', 'Amounts are the full recipe' +
+        (Number(dish.servings) ? ' for ' + Number(dish.servings) + ' servings' : '') +
+        ', not adjusted. Expired pantry items are not counted.'));
+      const table = element('table', 'deduct-table'), head = document.createElement('tr');
+      ['Ingredient', 'Available', 'To deduct', 'Remaining', 'Status'].forEach(label => head.appendChild(element('th', '', label)));
+      const thead = document.createElement('thead'), body = document.createElement('tbody');
+      thead.appendChild(head);
+      plan.rows.forEach(row => body.appendChild(deductionRow(row)));
+      table.append(thead, body);
+      panel.appendChild(table);
+      panel.appendChild(element('p', '', count
+        ? count + (count === 1 ? ' ingredient' : ' ingredients') + ' will be deducted. Confirming changes the quantities in your ' +
+          'Smart Pantry and cannot be undone here.'
+        : 'Nothing can be deducted: no ingredient is ready. Your pantry stays as it is.'));
+    }
+    const actions = element('div', 'deduct-actions');
+    const cancel = element('button', 'btn secondary', 'Cancel'), accept = element('button', 'btn', 'Confirm deduction');
+    cancel.type = accept.type = 'button';
+    cancel.id = 'deduct-cancel';
+    accept.id = 'deduct-confirm';
+    accept.hidden = !count;
+    cancel.addEventListener('click', () => { resetDeductionReview(); byId('review-deductions').focus(); });
+    accept.addEventListener('click', event => { if (!(event.detail > 1)) confirmDeduction(); });
+    // After a refresh the button sits where it just was: a quick second tap must not accept unread numbers.
+    if (notice) { accept.disabled = true; setTimeout(() => { if (deductionReview === review) accept.disabled = false; }, 1200); }
+    actions.append(cancel, accept);
+    panel.appendChild(actions);
+    byId('review-deductions').setAttribute('aria-expanded', 'true');
+  }
+
+  function openDeductionReview() {
+    if (typeof currentDish === 'undefined' || !currentDish) return;
+    if (deductedSession === cookingSession || cookingScope !== storageScope) return;
+    // A private copy of the ingredient list: the recipe itself is never touched.
+    const dish = { servings: currentDish.servings, ingredients: recipeIngredientList(currentDish) };
+    showDeductionPreview(dish, buildDeductionPlan(dish, pantry()));
+    byId('deduct-panel').focus({ preventScroll: true });
+    byId('deduct-panel').scrollIntoView({ block: 'nearest' });
+  }
+
+  function showDeductionResult(plan) {
+    const panel = byId('deduct-panel');
+    panel.textContent = '';
+    panel.appendChild(element('h2', '', 'Pantry updated'));
+    const list = document.createElement('ul');
+    plan.ready.forEach(row => {
+      const removed = row.takes.filter(take => !take.remaining).length;
+      list.appendChild(element('li', '', row.name + ': deducted ' + amountText(row.need, row.size, row.unit) + ', ' +
+        amountText(row.available - row.need, row.size, row.unit) + ' left' +
+        (removed ? ' (' + removed + (removed === 1 ? ' entry' : ' entries') + ' removed from pantry)' : '')));
+    });
+    panel.appendChild(list);
+    const button = byId('review-deductions');
+    button.disabled = true;
+    button.textContent = '✓ Already deducted for this cook';
+  }
+
+  function confirmDeduction() {
+    const review = deductionReview;
+    if (!review || review.pending || deductedSession === cookingSession) return;
+    review.pending = true;
+    const accept = byId('deduct-confirm');
+    accept.disabled = true;
+    runStorageMutation(() => {
+      // Cancelled, switched account or started another recipe while waiting for the lock: do nothing.
+      if (deductionReview !== review || deductedSession === cookingSession) return false;
+      const current = pantry();                      // read again inside the lock
+      const plan = buildDeductionPlan(review.dish, current);
+      if (plan.signature !== review.signature) {
+        showDeductionPreview(review.dish, plan,
+          'Your pantry changed since this preview, so nothing was deducted. Check the new numbers and confirm again.');
+        return false;
+      }
+      const takes = new Map();
+      plan.ready.forEach(row => row.takes.forEach(take => takes.set(take.id, take)));
+      if (!takes.size) return false;
+      const now = Date.now();
+      const next = current.map(item => {
+        const take = item && takes.get(String(item.id));
+        if (!take) return item;
+        // Always newer than the version it was computed from, or a cloud merge could bring the old stock back.
+        const updatedAt = new Date(Math.max(now, (Date.parse(item.updatedAt || item.createdAt) || 0) + 1)).toISOString();
+        return take.remaining
+          ? { ...item, quantity: take.remaining / (take.size * DEDUCT_SCALE), updatedAt }
+          : { ...item, deletedAt: updatedAt, updatedAt };
+      });
+      if (!writePantry(next)) {
+        let failure = byId('deduct-failure');
+        if (!failure) {
+          failure = element('p', 'deduct-notice');
+          failure.id = 'deduct-failure';
+          byId('deduct-panel').appendChild(failure);
+        }
+        failure.textContent = 'Nothing was deducted: your pantry could not be saved. Free some browser storage and try again.';
+        return false;
+      }
+      deductedSession = cookingSession;
+      deductionReview = null;
+      showDeductionResult(plan);
+      // A pantry form left open on a changed entry would write the old quantity back when saved.
+      if (takes.has(String(pantryEditingId))) resetPantryForm();
+      renderPantry();
+      updateCounts();
+      return true;
+    }).then(done => {
+      if (done || deductionReview !== review) return; // succeeded, closed, or replaced by a refreshed preview
+      review.pending = false;
+      accept.disabled = false;
+    });
+  }
+
+  // A cooking session starts whenever a recipe is opened in cooking mode.
+  const openRecipe = window.startCooking;
+  window.startCooking = function (...args) {
+    cookingSession++;
+    cookingScope = storageScope;
+    resetDeductionReview();
+    return openRecipe.apply(this, args);
+  };
+  byId('review-deductions')?.addEventListener('click', openDeductionReview);
+
   // ---- AI recipes from the pantry: only when the person taps the button -------------------------------
   const generated = { state: 'idle', dishes: [], message: '', notice: '' }; // idle | loading | error | empty | ready
   let generationToken = 0, generationAbort = null;
@@ -3959,6 +4257,7 @@ const SLEVELS = [
     resetPantryForm();
     hideGuestPrompt();
     resetGeneratedRecipes(); // generated recipes belong to the previous account's pantry
+    resetDeductionReview();  // so does a pantry deduction preview or result
     refreshSmartKitchenViews();
     return true;
   }
@@ -4691,6 +4990,7 @@ const SLEVELS = [
     const purchased = byId('pantry-purchased');
     if (purchased) purchased.value = localDateValue();
     pantryEditingId = null;
+    pantryEditingSnapshot = null;
     if (byId('pantry-save')) byId('pantry-save').textContent = 'Add ingredient';
     if (byId('pantry-cancel')) byId('pantry-cancel').hidden = true;
   }
@@ -4699,6 +4999,7 @@ const SLEVELS = [
     if (!item) return;
     setSmartTab('pantry');
     pantryEditingId = item.id;
+    pantryEditingSnapshot = stableText(item);
     byId('pantry-name').value = item.name || '';
     byId('pantry-quantity').value = String(item.quantity ?? '');
     byId('pantry-unit').value = PANTRY_UNITS.includes(item.unit) ? item.unit : 'item';
@@ -4827,10 +5128,11 @@ const SLEVELS = [
       category: byId('pantry-category').value,
       purchasedAt: byId('pantry-purchased').value,
       expiresAt: byId('pantry-expires').value,
-      editingId: pantryEditingId
+      editingId: pantryEditingId,
+      editingSnapshot: pantryEditingSnapshot
     };
     runStorageMutation(() => {
-      const { name, quantity, unit, category, purchasedAt, expiresAt, editingId } = submitted;
+      const { name, quantity, unit, category, purchasedAt, expiresAt, editingId, editingSnapshot } = submitted;
       if (!name) { setPantryStatus('Enter an ingredient name.'); return false; }
       if (!Number.isFinite(quantity) || quantity <= 0) {
         setPantryStatus('Enter a quantity greater than zero.');
@@ -4851,8 +5153,11 @@ const SLEVELS = [
 
       const current = pantry();
       const previous = editingId ? current.find(item => item.id === editingId) : null;
-      if (editingId && !previous) {
-        setPantryStatus('This pantry item was changed or removed in another tab. Refresh and try again.');
+      if (editingId && (!previous || previous.deletedAt || stableText(previous) !== editingSnapshot)) {
+        // Another tab changed or consumed this record after the form was opened. Never write the stale values back.
+        resetPantryForm();
+        renderPantry();
+        setPantryStatus('This pantry item changed in another tab. Your stale edit was discarded; review the current pantry item before editing again.');
         return false;
       }
       const entry = {
