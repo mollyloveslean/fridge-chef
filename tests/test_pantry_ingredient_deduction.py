@@ -514,10 +514,14 @@ def test_stale_pantry_edit_in_another_tab_cannot_restore_partially_or_fully_dedu
         with iso.two_tabs() as (cooking, editing):
             flour = lot('f', 'flour', initial, 'g')
             seed(cooking, flour)
-            seed(editing, flour)  # make the row explicit in the edit tab before opening its pantry view
+            seed(editing, flour)
             assert records(editing)['f'] == records(cooking)['f']
+            # Reload so the edit tab initializes its pantry view from the seeded localStorage snapshot.
+            editing.reload()
+            editing.wait_for_timeout(400)
+            editing.evaluate(iso.MOCK)
             pf.open_tab(editing, 'pantry')
-            assert editing.locator('#pantry-list [aria-label="Edit Flour"]').count() == 1
+            editing.locator('#pantry-list [aria-label="Edit Flour"]').wait_for(state='visible')
             editing.click('#pantry-list [aria-label="Edit Flour"]')
             assert editing.input_value('#pantry-quantity') == str(initial)
 
