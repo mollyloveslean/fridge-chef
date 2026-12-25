@@ -5,6 +5,7 @@ on:
     branches:
       - feature/pr3-pantry-recipes-backend
       - feature/pr4-ingredient-deduction
+      - feature/pr10-smart-shopping-list
   pull_request:
     branches:
       - main
@@ -14,6 +15,7 @@ on:
       - 'tests/test_pantry_recipes_frontend.py'
       - 'tests/test_account_isolation.py'
       - 'tests/test_pantry_ingredient_deduction.py'
+      - 'tests/test_shopping_planner.py'
       - 'index.html'
       - '.github/workflows/pr3-backend-tests.yml'
   workflow_dispatch:
@@ -28,7 +30,7 @@ concurrency:
 jobs:
   backend-and-browser-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       GEMINI_API_KEY: test-key
     steps:
@@ -49,5 +51,5 @@ jobs:
       - name: Install Chromium for browser tests
         run: python -m playwright install --with-deps chromium
 
-      - name: Run pantry API, pantry frontend, account-isolation and deduction suites
-        run: python -m pytest tests/test_pantry_recipes.py tests/test_pantry_recipes_frontend.py tests/test_account_isolation.py tests/test_pantry_ingredient_deduction.py -q
+      - name: Run pantry API, pantry frontend, account-isolation, deduction and shopping planner suites
+        run: python -m pytest tests/test_pantry_recipes.py tests/test_pantry_recipes_frontend.py tests/test_account_isolation.py tests/test_pantry_ingredient_deduction.py tests/test_shopping_planner.py -q
