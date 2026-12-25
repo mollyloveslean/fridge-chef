@@ -505,3 +505,32 @@ def test_two_tabs_confirming_together_deduct_only_once():
         assert records(first)['f']['quantity'] == 800
         assert 'Pantry updated' in panel(first)
         assert 'nothing was deducted' in panel(second) and 'Pantry updated' not in panel(second)
+
+def test_stale_pantry_edit_in_another_tab_cannot_restore_partially_or_fully_deducted_stock():
+    # The second tab opens the edit form before the first tab deducts. Submitting the stale form
+    # must neither restore the old partial quantity nor remove a full-consumption tombstone.
+    scenarios = ((1000, 200, 800, False), (200, 200, 200, True))
+    for initial, consumed, expected_quantity, should_be_deleted in scenarios:
+        with iso.two_tabs() as (cooking, editing):
+            seed(cooking, lot('f', 'flour', initial, 'g'))
+            pf.open_tab(editing, 'pantry')
+            editing.click('#pantry-list [aria-label="Edit Flour"]')
+            assert editing.input_value('#pantry-quantity') == str(initial)
+
+            review(cooking, ing('Flour', consumed, 'g'))
+            confirm(cooking)
+            after_deduction = records(cooking)['f']
+            assert after_deduction['quantity'] == expected_quantity
+            assert bool(after_deduction.get('deletedAt')) is should_be_deleted
+
+            # This is the dangerous save: the form still contains the original quantity.
+            editing.click('#pantry-save')
+            editing.wait_for_timeout(150)
+
+            after_stale_save = records(editing)['f']
+            assert after_stale_save == after_deduction
+            assert bool(after_stale_save.get('deletedAt')) is should_be_deleted
+            assert editing.input_value('#pantry-name') == ''
+            assert editing.locator('#pantry-save').inner_text() == 'Add ingredient'
+            assert 'changed in another tab' in editing.inner_text('#pantry-status').lower()
+

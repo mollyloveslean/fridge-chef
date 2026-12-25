@@ -3426,6 +3426,7 @@ const SLEVELS = [
   const byId = id => document.getElementById(id);
   let activePanel = 'cookbook';
   let pantryEditingId = null;
+  let pantryEditingSnapshot = null; // exact record opened by the edit form; rejects stale cross-tab saves
   // Pantry deduction state. Declared here because switchStorageScope() uses it and can run during start-up.
   let cookingSession = 0;          // grows each time a recipe is opened in cooking mode
   let cookingScope = storageScope; // the account that opened it
@@ -4989,6 +4990,7 @@ const SLEVELS = [
     const purchased = byId('pantry-purchased');
     if (purchased) purchased.value = localDateValue();
     pantryEditingId = null;
+    pantryEditingSnapshot = null;
     if (byId('pantry-save')) byId('pantry-save').textContent = 'Add ingredient';
     if (byId('pantry-cancel')) byId('pantry-cancel').hidden = true;
   }
@@ -4997,6 +4999,7 @@ const SLEVELS = [
     if (!item) return;
     setSmartTab('pantry');
     pantryEditingId = item.id;
+    pantryEditingSnapshot = stableText(item);
     byId('pantry-name').value = item.name || '';
     byId('pantry-quantity').value = String(item.quantity ?? '');
     byId('pantry-unit').value = PANTRY_UNITS.includes(item.unit) ? item.unit : 'item';
@@ -5125,10 +5128,11 @@ const SLEVELS = [
       category: byId('pantry-category').value,
       purchasedAt: byId('pantry-purchased').value,
       expiresAt: byId('pantry-expires').value,
-      editingId: pantryEditingId
+      editingId: pantryEditingId,
+      editingSnapshot: pantryEditingSnapshot
     };
     runStorageMutation(() => {
-      const { name, quantity, unit, category, purchasedAt, expiresAt, editingId } = submitted;
+      const { name, quantity, unit, category, purchasedAt, expiresAt, editingId, editingSnapshot } = submitted;
       if (!name) { setPantryStatus('Enter an ingredient name.'); return false; }
       if (!Number.isFinite(quantity) || quantity <= 0) {
         setPantryStatus('Enter a quantity greater than zero.');
@@ -5149,8 +5153,11 @@ const SLEVELS = [
 
       const current = pantry();
       const previous = editingId ? current.find(item => item.id === editingId) : null;
-      if (editingId && !previous) {
-        setPantryStatus('This pantry item was changed or removed in another tab. Refresh and try again.');
+      if (editingId && (!previous || previous.deletedAt || stableText(previous) !== editingSnapshot)) {
+        // Another tab changed or consumed this record after the form was opened. Never write the stale values back.
+        resetPantryForm();
+        renderPantry();
+        setPantryStatus('This pantry item changed in another tab. Your stale edit was discarded; review the current pantry item before editing again.');
         return false;
       }
       const entry = {
