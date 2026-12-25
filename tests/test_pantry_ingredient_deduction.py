@@ -512,8 +512,12 @@ def test_stale_pantry_edit_in_another_tab_cannot_restore_partially_or_fully_dedu
     scenarios = ((1000, 200, 800, False), (200, 200, 200, True))
     for initial, consumed, expected_quantity, should_be_deleted in scenarios:
         with iso.two_tabs() as (cooking, editing):
-            seed(cooking, lot('f', 'flour', initial, 'g'))
+            flour = lot('f', 'flour', initial, 'g')
+            seed(cooking, flour)
+            seed(editing, flour)  # make the row explicit in the edit tab before opening its pantry view
+            assert records(editing)['f'] == records(cooking)['f']
             pf.open_tab(editing, 'pantry')
+            assert editing.locator('#pantry-list [aria-label="Edit Flour"]').count() == 1
             editing.click('#pantry-list [aria-label="Edit Flour"]')
             assert editing.input_value('#pantry-quantity') == str(initial)
 
