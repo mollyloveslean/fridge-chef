@@ -1,0 +1,493 @@
+From 8f185f2893b057bf203d780db2711c4db060c1eb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:20:39 +0000
+Subject: [PATCH] PR10: record covered recipes so another device's plan can add
+ to them
+
+- A plan that needs nothing bought is kept as a hidden planner record (amount '0') with its recipe lines.
+- `stockOffset` stores the usable pantry stock seen, in exact base units. Merging uses the lowest.
+  Rows without it are inferred as before. `listed` keeps what card rows covered, per recipe.
+- Hidden records are never rendered or counted, sync like other rows, and turn visible on a deficit.
+- "Stop counting them" drops hidden records, which otherwise have no row to remove.
+- Two existing test helpers now read visible rows only; no assertion changed.
+
+Tests (serial): 172 passed, 0 failed.
+---
+ .github/workflows/pr3-backend-tests.yml |   7 +-
+ index.html                              |  89 ++++++++---
+ tests/test_planner_covered.py           | 203 ++++++++++++++++++++++++
+ tests/test_shopping_planner.py          |   3 +-
+ tests/test_shopping_sync.py             |   3 +-
+ 5 files changed, 282 insertions(+), 23 deletions(-)
+ create mode 100644 tests/test_planner_covered.py
+
+diff --git a/.github/workflows/pr3-backend-tests.yml b/.github/workflows/pr3-backend-tests.yml
+index ae1d1e0..da75f31 100644
+--- a/.github/workflows/pr3-backend-tests.yml
++++ b/.github/workflows/pr3-backend-tests.yml
+@@ -17,6 +17,7 @@ on:
+       - 'tests/test_pantry_ingredient_deduction.py'
+       - 'tests/test_shopping_planner.py'
+       - 'tests/test_shopping_sync.py'
++      - 'tests/test_planner_covered.py'
+       - 'index.html'
+       - '.github/workflows/pr3-backend-tests.yml'
+   workflow_dispatch:
+@@ -31,7 +32,7 @@ concurrency:
+ jobs:
+   backend-and-browser-tests:
+     runs-on: ubuntu-latest
+-    timeout-minutes: 25
++    timeout-minutes: 30
+     env:
+       GEMINI_API_KEY: test-key
+     steps:
+@@ -52,5 +53,5 @@ jobs:
+       - name: Install Chromium for browser tests
+         run: python -m playwright install --with-deps chromium
+ 
+-      - name: Run pantry API, pantry frontend, account-isolation, deduction, shopping planner and shopping sync suites
+-        run: python -m pytest tests/test_pantry_recipes.py tests/test_pantry_recipes_frontend.py tests/test_account_isolation.py tests/test_pantry_ingredient_deduction.py tests/test_shopping_planner.py tests/test_shopping_sync.py -q
++      - name: Run pantry API, pantry frontend, account-isolation, deduction, shopping planner, sync and covered-record suites
++        run: python -m pytest tests/test_pantry_recipes.py tests/test_pantry_recipes_frontend.py tests/test_account_isolation.py tests/test_pantry_ingredient_deduction.py tests/test_shopping_planner.py tests/test_shopping_sync.py tests/test_planner_covered.py -q
+diff --git a/index.html b/index.html
+index 7544f4a..5fe8141 100644
+--- a/index.html
++++ b/index.html
+@@ -578,6 +578,9 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
+ .plan-result h4{margin:14px 0 4px}
+ .plan-result ul{padding-left:20px}
+ .plan-result li,.plan-result p{margin:5px 0;overflow-wrap:anywhere}
++#plan-covered{overflow-wrap:anywhere}
++#plan-covered[hidden]{display:none}
++#plan-covered .btn{display:block;margin-top:8px;padding:8px 12px;font-size:.8rem}
+ .shopping-item .shopping-check{display:block;margin-top:3px;font-size:.74rem;font-weight:800;color:var(--accent-dark)}
+ .shopping-item.needs-check .shopping-amount{white-space:normal;max-width:38%;overflow-wrap:anywhere;text-align:right}
+ @media(max-width:700px){.plan-bar{bottom:calc(86px + env(safe-area-inset-bottom))}}
+@@ -796,6 +799,8 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
+       <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. Synced across devices when you are signed in.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
+       <form class='smart-add-form' id='shopping-add-form'><input class='smart-add-input' id='shopping-custom-input' maxlength='90' placeholder='Add an item, e.g. olive oil' aria-label='New shopping item'><button class='btn' type='submit'>Add item</button></form>
+       <div id='shopping-list' class='shopping-list'></div>
++      <div class='smart-safety-note' id='plan-covered' hidden><span id='plan-covered-text'></span>
++        <button class='btn secondary' id='plan-forget' type='button'>Stop counting them</button></div>
+       <p class='smart-safety-note'>Ingredient amounts are suggestions from the recipe. Check package labels and quantities when shopping, especially for ingredients you need to avoid.</p>
+     </section>
+     <section id='smart-pantry-panel' hidden>
+@@ -3612,6 +3617,10 @@ const SLEVELS = [
+   const PLAN_HISTORY = 30;
+   function versionOf(row) { return String(row.v || row.id); }
+   function stampTime(value) { return Date.parse(value || '') || 0; }
++  // The planner also records what the pantry or a card row already covers, so that another device's plan can
++  // add to it. Such a record asks to buy nothing (amount '0') and is never shown or counted as an item.
++  function isCoveredOnly(item) { return !!(item && item.planned && item.kind === 'amount' && item.amount === '0'); }
++  function totalOf(lines, family) { return lines.reduce((sum, line) => sum + stockOf(line, family), 0); }
+   function planFields(needs) {
+     const names = [...new Set(needs.map(line => line.recipe))];
+     return { needs, recipes: names, source: names.join(', ') };
+@@ -3650,8 +3659,9 @@ const SLEVELS = [
+     delete rest.checked_at;
+     if (row.kind === 'text') return Object.assign(rest, writtenFields(needs));
+     const [family, size] = deductUnit(row.unit);
+-    const more = stockOf(row, family) - stockOf(tick, family);
+-    return more > 0 ? Object.assign(rest, { amount: plainAmount(more, size) }) : null;
++    const more = Math.max(0, stockOf(row, family) - stockOf(tick, family));
++    const left = Math.max(0, totalOf(needs, family) - more);
++    return Object.assign(rest, { amount: plainAmount(more, size), stockOffset: Math.min(left, row.stockOffset ?? left) });
+   }
+ 
+   // Unticked planner rows: one per ingredient, kind and unit family.
+@@ -3675,11 +3685,15 @@ const SLEVELS = [
+   function combine(rows) {
+     const newest = rows.slice().sort((a, b) =>
+       stampTime(b.updated_at) - stampTime(a.updated_at) || versionOf(b).localeCompare(versionOf(a)));
+-    const taken = new Set(), needs = [];
++    const taken = new Set(), needs = [], listed = new Map();
+     newest.forEach(row => { // one recipe, one set of lines: the newest copy's
+       const mine = row.needs.filter(line => !taken.has(normalize(line.recipe)));
+       needs.push(...mine);
+-      mine.forEach(line => taken.add(normalize(line.recipe)));
++      mine.forEach(line => {
++        const recipe = normalize(line.recipe);
++        taken.add(recipe);
++        if (row.listed && row.listed[recipe]) listed.set(recipe, row.listed[recipe]);
++      });
+     });
+     needs.sort((a, b) => normalize(a.recipe).localeCompare(normalize(b.recipe)));
+     const keeper = rows.slice().sort((a, b) =>
+@@ -3691,10 +3705,17 @@ const SLEVELS = [
+       updated_at: new Date(stampTime(newest[0].updated_at) + 1).toISOString() };
+     if (result.kind === 'text') return Object.assign(result, writtenFields(needs));
+     const [family, size] = deductUnit(result.unit);
+-    const total = lines => lines.reduce((sum, line) => sum + stockOf(line, family), 0);
+-    // What a copy did not have to buy was already in the pantry or on the list. It counts once: the smallest.
+-    const offset = Math.min(...rows.map(row => total(row.needs) - stockOf(row, family)));
+-    return Object.assign(result, { amount: plainAmount(total(needs) - offset, size) });
++    // `stockOffset` is the usable pantry stock a copy saw, in exact base units. The lowest counts, once.
++    // For rows saved before the field existed it is inferred from what they did not ask to buy.
++    const recorded = row => Number.isSafeInteger(row.stockOffset) && row.stockOffset >= 0;
++    const stock = Math.min(...rows.map(row => recorded(row) ? row.stockOffset
++      : Math.max(0, totalOf(row.needs, family) - stockOf(row, family))));
++    // `listed` is what card rows already hold per recipe. An inferred figure includes that already.
++    const onCards = rows.every(recorded) ? [...listed.values()].reduce((sum, steps) => sum + steps, 0) : 0;
++    // An amount is never lowered, so no copy's figure may shrink.
++    const amount = Math.max(0, totalOf(needs, family) - stock - onCards, ...rows.map(row => stockOf(row, family)));
++    return Object.assign(result, { amount: plainAmount(amount, size), stockOffset: stock,
++      listed: Object.fromEntries(listed) });
+   }
+ 
+   // Pantry records merge by immutable item id, never by name: two lots of the
+@@ -3897,6 +3918,7 @@ const SLEVELS = [
+   // Is this recipe line already on the list? A card row belongs to the recipe that added it, and a planner row
+   // covers the recipes it remembers. A line without an amount has nothing to add up: the same name is enough.
+   function listsLine(row, dish, line) {
++    if (isCoveredOnly(row)) return false; // nothing is on the list for it
+     const recipe = normalize(dish.name || 'Recipe');
+     const amount = String(line.amount ?? ''), unit = normalize(line.unit);
+     if (row.planned) {
+@@ -3909,7 +3931,7 @@ const SLEVELS = [
+ 
+   // Unticked and already covering this ingredient for Add missing: typed by hand, or this recipe's own.
+   function waitsFor(row, dish, line) {
+-    if (row.checked || canonicalIngredient(row.name) !== canonicalIngredient(line.name)) return false;
++    if (row.checked || isCoveredOnly(row) || canonicalIngredient(row.name) !== canonicalIngredient(line.name)) return false;
+     const recipe = normalize(dish.name || 'Recipe');
+     if (row.planned) return (row.needs || []).some(need => normalize(need.recipe) === recipe);
+     return !row.source || !String(line.amount ?? '') || normalize(row.source) === recipe;
+@@ -4283,9 +4305,9 @@ const SLEVELS = [
+ 
+     wanted.forEach(group => {
+       const open = openRows(group.key);
+-      const own = open.filter(item => planned(item, 'amount') && stockOf(item, group.family));
++      const own = open.filter(item => planned(item, 'amount') && deductUnit(item.unit)?.[0] === group.family);
+       const needs = combine(own, group.lines);
+-      const total = needs.reduce((sum, line) => sum + stockOf(line, group.family), 0);
++      const total = totalOf(needs, group.family);
+       const same = stock.filter(item => ingredientKey(item.name) === group.key);
+       const have = same.reduce((sum, item) => sum + stockOf(item, group.family), 0);
+       const uncounted = same.filter(item => !stockOf(item, group.family));
+@@ -4307,16 +4329,24 @@ const SLEVELS = [
+       if (current.some(item => item && item.checked && ingredientKey(item.name) === group.key)) notes.push('a ticked entry was not counted');
+       const say = (bucket, text) => bucket.push(group.name + ': ' + text + (notes.length ? ' (' + notes.join('; ') + ')' : ''));
+ 
+-      const fields = { ...planFields(needs), check: !!note, note };
++      const listed = {};
++      counted.forEach(item => {
++        const recipe = normalize(item.source);
++        listed[recipe] = (listed[recipe] || 0) + stockOf(item, group.family);
++      });
++      const earlier = [...new Set(needs.map(line => line.recipe).filter(name => !selected.has(normalize(name))))];
++      if (earlier.length) notes.push('also counts ' + earlier.join(', ') + ' from an earlier plan');
++      const fields = { ...planFields(needs), stockOffset: have, listed, check: !!note, note };
+       const target = own[0];
+       let raised = '';
+       if (target) {
+         const size = deductUnit(target.unit)[1], before = scaled(target.amount, size);
+         if (extra) {
+           changeRow(target, { ...fields, amount: plainAmount(before + extra, size) });
+-          raised = 'raised from ' + amountText(before, size, target.unit) + ' to ' + amountText(before + extra, size, target.unit);
+-        } else if (!sameLines(target.needs, needs)) changeRow(target, fields);
+-      } else if (extra) {
++          if (before) raised = 'raised from ' + amountText(before, size, target.unit) + ' to ' + amountText(before + extra, size, target.unit);
++        } else if (!sameLines(target.needs, needs) || target.stockOffset !== have ||
++            stableText(target.listed || {}) !== stableText(listed)) changeRow(target, fields);
++      } else { // also with nothing to buy: the requirement still has to be on record
+         addRow({ name: group.name, amount: plainAmount(extra, group.size), unit: group.unit, kind: 'amount', ...fields });
+       }
+       if (!short) { say(covered, show(total) + ' needed, pantry has ' + show(have)); return; }
+@@ -4440,6 +4470,27 @@ const SLEVELS = [
+     }).then(() => { plannerBusy = false; updatePlannerBar(); });
+   }
+ 
++  // Hidden records have no row to remove, so this is how a person drops them (for example after cooking).
++  function renderCoveredNote() {
++    const box = byId('plan-covered');
++    if (!box) return;
++    const names = [...new Set(shopping().filter(isCoveredOnly).flatMap(row => row.recipes || []))];
++    box.hidden = !names.length;
++    byId('plan-covered-text').textContent = names.length
++      ? 'Not listed: ingredients already covered for ' + names.join(', ') + '. They still count in your next plan.' : '';
++  }
++
++  byId('plan-forget')?.addEventListener('click', () => runStorageMutation(() => {
++    const list = shopping(), deleted_at = new Date().toISOString();
++    const markers = list.filter(isCoveredOnly).flatMap(deletionKeys).map(key => ({ type: 'shopping', key, deleted_at }));
++    if (!writeTombstones(mergeTombstones(deletedItems(), markers))) return false;
++    if (!writeArray(storageKey('shopping'), list.filter(item => !isCoveredOnly(item)))) return false;
++    clearPlanResult();
++    renderShopping();
++    updateCounts();
++    return true;
++  }));
++
+   byId('plan-generate')?.addEventListener('click', generateShoppingPlan);
+   byId('plan-clear')?.addEventListener('click', () => {
+     plannerSelection.clear();
+@@ -4913,7 +4964,8 @@ const SLEVELS = [
+     const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+     const found = [
+       snapshot.data.cookbook.length ? count(snapshot.data.cookbook.length, 'recipe', 'recipes') : '',
+-      snapshot.data.shopping.length ? count(snapshot.data.shopping.length, 'shopping item', 'shopping items') : '',
++      snapshot.data.shopping.filter(item => !isCoveredOnly(item)).length
++        ? count(snapshot.data.shopping.filter(item => !isCoveredOnly(item)).length, 'shopping item', 'shopping items') : '',
+       snapshot.data.pantry.filter(item => item && !item.deletedAt).length
+         ? count(snapshot.data.pantry.filter(item => item && !item.deletedAt).length, 'pantry item', 'pantry items') : ''
+     ].filter(Boolean).join(', ') || 'saved items';
+@@ -5143,7 +5195,7 @@ const SLEVELS = [
+ 
+   function updateCounts() {
+     const recipes = cookbook().length;
+-    const items = shopping().filter(item => !item.checked).length;
++    const items = shopping().filter(item => !item.checked && !isCoveredOnly(item)).length;
+     if (byId('home-cookbook-count')) byId('home-cookbook-count').textContent = recipes;
+     if (byId('home-shopping-count')) byId('home-shopping-count').textContent = items;
+     if (byId('smart-cookbook-total')) byId('smart-cookbook-total').textContent = recipes + (recipes === 1 ? ' recipe' : ' recipes');
+@@ -5291,7 +5343,8 @@ const SLEVELS = [
+     const box = byId('shopping-list');
+     if (!box) return;
+     box.innerHTML = '';
+-    const list = shopping();
++    renderCoveredNote();
++    const list = shopping().filter(item => !isCoveredOnly(item));
+     if (!list.length) {
+       box.appendChild(emptyState('Your list is empty', 'Add ingredients from a saved recipe or type an item above.'));
+       return;
+diff --git a/tests/test_planner_covered.py b/tests/test_planner_covered.py
+new file mode 100644
+index 0000000..d31c5bd
+--- /dev/null
++++ b/tests/test_planner_covered.py
+@@ -0,0 +1,203 @@
++"""PR10 follow-up: a recipe the pantry fully covers is still recorded, hidden, for later merges.
++
++Run:  python -m pytest tests/test_planner_covered.py -q
++
++Uses the two-device harness from the sync tests. A hidden record is a planner row whose amount is '0'.
++"""
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import test_account_isolation as iso  # noqa: E402
++from test_pantry_ingredient_deduction import lot  # noqa: E402
++from test_shopping_sync import (  # noqa: E402
++    PANTRY, SHOPPING, brief, card, cloud, converge, devices, flour, key, kitchen, plan, planned, pull, put, race,
++    remove, rows, sign_in, signed_in_pair, tick)
++
++G = 1_000_000  # one gram in the app's exact base units
++BIG, SMALL = flour('Big', 600), flour('Small', 300)
++STOCK = [lot('f', 'flour', 500, 'g')]
++
++
++def hidden(items):
++    return [i for i in items if i.get('kind') == 'amount' and i['amount'] == '0']
++
++
++def needs(row):
++    return sorted(n['recipe'] for n in row['needs'])
++
++
++def raw(db, uid=iso.A):
++    return db.rows[uid]['shopping_list']
++
++
++def seen_list(page):
++    """What the person sees on the shopping tab: (number of rows, text of the list, home counter)."""
++    kitchen(page, 'shopping')
++    return (page.locator('#shopping-list .shopping-item').count(), page.inner_text('#shopping-list'),
++            page.evaluate("document.getElementById('smart-shopping-total').textContent"))
++
++
++def spec_case(first_recipe, second_recipe):
++    with signed_in_pair(recipes=[BIG, SMALL], pantry=STOCK) as (db, first, second):
++        pantry_before = db.rows[iso.A]['pantry']
++        race(first, second, planned(first, first_recipe), planned(second, second_recipe))
++        assert converge(db, first, second) == [('Flour', '400', 'g', 'Big, Small', False)]
++        assert len(raw(db)) == 1 and needs(raw(db)[0]) == ['Big', 'Small']
++        assert raw(db)[0]['stockOffset'] == 500 * G
++        assert db.rows[iso.A]['pantry'] == pantry_before
++
++
++def test_covered_plan_counts_when_the_short_plan_saves_first():
++    spec_case('Big', 'Small')
++
++
++def test_covered_plan_counts_when_the_covered_plan_saves_first():
++    spec_case('Small', 'Big')
++
++
++def test_covered_plan_counts_when_a_device_syncs_long_after():
++    with signed_in_pair(recipes=[BIG, SMALL], pantry=STOCK) as (db, first, second):
++        plan(second, 'Small')
++        plan(first, 'Big')                                   # has not pulled: merges while saving
++        assert converge(db, first, second) == [('Flour', '400', 'g', 'Big, Small', False)]
++
++
++def test_a_hidden_record_is_synced_but_never_shown_or_counted():
++    with signed_in_pair(recipes=[SMALL], pantry=STOCK) as (db, first, second):
++        plan(first, 'Small')
++        [record] = raw(db)
++        assert (record['amount'], record['stockOffset'], needs(record)) == ('0', 500 * G, ['Small'])
++        pull(second)
++        for page in (first, second):
++            count, text, total = seen_list(page)
++            assert count == 0 and '0 g' not in text and total.startswith('0 ')
++        assert db.rows[iso.A]['pantry'][0]['quantity'] == 500
++
++
++def test_repeating_a_recipe_keeps_one_unchanged_record():
++    with signed_in_pair(recipes=[SMALL], pantry=STOCK) as (db, first, second):
++        plan(first, 'Small')
++        once = raw(db)
++        plan(first, 'Small')
++        pull(second)
++        plan(second, 'Small')
++        converge(db, first, second)
++        assert raw(db) == once and len(once) == 1
++
++
++def test_a_hidden_record_becomes_visible_and_keeps_its_history():
++    with signed_in_pair(recipes=[BIG, SMALL], pantry=STOCK) as (db, first, second):
++        plan(first, 'Small')
++        [before] = raw(db)
++        plan(first, 'Big')
++        [after] = raw(db)
++        assert (after['id'], after['amount'], needs(after)) == (before['id'], '400', ['Big', 'Small'])
++        assert before['v'] in after['seen']
++        said = first.inner_text('#plan-result')
++        assert '400 g added' in said and 'raised from' not in said, said
++        assert seen_list(first)[0] == 1
++
++
++def test_a_smaller_pantry_turns_a_hidden_record_into_a_purchase():
++    with signed_in_pair(recipes=[SMALL], pantry=STOCK) as (db, first, second):
++        plan(first, 'Small')
++        put(first, PANTRY, [lot('f', 'flour', 100, 'g', updatedAt='2026-07-01T00:00:00Z')])
++        plan(first, 'Small')
++        [after] = raw(db)
++        assert (after['amount'], after['stockOffset']) == ('200', 100 * G)
++
++
++def test_different_pantry_snapshots_use_the_lowest_stock():
++    with signed_in_pair(recipes=[BIG, SMALL], pantry=STOCK) as (db, first, second):
++        put(second, PANTRY, [lot('f', 'flour', 300, 'g')])          # this device still sees less
++        race(first, second, planned(first, 'Big'), planned(second, 'Small'))
++        pull(first)
++        pull(second)
++        [row] = raw(db)
++        assert (row['amount'], row['stockOffset']) == ('600', 300 * G)
++
++
++def old_row(recipe, amount, need, **extra):
++    """A planner row as saved before stockOffset existed."""
++    return {'id': recipe, 'v': recipe, 'seen': [], 'name': 'Flour', 'amount': amount, 'unit': 'g', 'kind': 'amount',
++            'planned': True, 'checked': False, 'recipes': [recipe], 'source': recipe,
++            'needs': [{'recipe': recipe, 'amount': need, 'unit': 'g'}],
++            'added_at': '2026-06-01T00:00:00Z', 'updated_at': '2026-06-01T00:00:00Z', **extra}
++
++
++def test_rows_without_a_stock_figure_still_merge_by_inference():
++    with signed_in_pair(recipes=[SMALL], pantry=STOCK) as (db, first, second):
++        put(first, SHOPPING, [old_row('Big', '100', '600')])
++        pull(first)
++        plan(second, 'Small')                                        # new record, stock 500
++        assert converge(db, first, second) == [('Flour', '400', 'g', 'Big, Small', False)]
++    with signed_in_pair() as (db, first, second):
++        put(first, SHOPPING, [old_row('A', '100', '600')])
++        put(second, SHOPPING, [old_row('B', '200', '300')])
++        assert converge(db, first, second) == [('Flour', '800', 'g', 'A, B', False)]   # 900 - min(500, 100)
++
++
++def test_recipe_card_buttons_ignore_hidden_records():
++    for button in ('Add ingredients', 'Add missing'):
++        with signed_in_pair(recipes=[SMALL], pantry=STOCK) as (db, first, second):
++            plan(first, 'Small')
++            if button == 'Add missing':                  # flour has to be missing for this button to add it
++                put(first, PANTRY, [lot('s', 'salt', 1, 'item')])
++                put(first, PANTRY, [lot('s', 'salt', 1, 'item'),
++                                    lot('f', 'flour', 500, 'g', deletedAt='2026-07-01T00:00:00Z')])
++            card(first, 'Small', button)
++            assert [(i['amount'], i['source']) for i in rows(first) if i not in hidden(rows(first))] == [('300', 'Small')]
++
++
++def test_a_requirement_covered_by_a_card_row_is_recorded_without_doubling():
++    recipes = [flour('A'), flour('B')]
++    with signed_in_pair(recipes=recipes) as (db, first, second):
++        card(first, 'A')
++        pull(second)
++        race(first, second, planned(first, 'A'), planned(second, 'B'))
++        assert converge(db, first, second) == [('Flour', '300', 'g', 'A', False), ('Flour', '300', 'g', 'A, B', False)]
++
++
++def test_a_covered_requirement_survives_a_tick_made_elsewhere():
++    with signed_in_pair(recipes=[BIG, SMALL], pantry=STOCK) as (db, first, second):
++        plan(first, 'Big')                                   # 100 g to buy, 500 g from the pantry
++        pull(second)
++        race(first, second, lambda p: tick(p, '100 g'), planned(second, 'Small'))
++        assert converge(db, first, second) == [('Flour', '100', 'g', 'Big', True), ('Flour', '300', 'g', 'Small', False)]
++        [rest] = [i for i in raw(db) if not i['checked']]
++        assert rest['stockOffset'] == 0                      # the ticked recipe's share of the pantry is not reused
++
++
++def test_the_person_can_stop_counting_hidden_recipes():
++    with signed_in_pair(recipes=[BIG, SMALL], pantry=STOCK) as (db, first, second):
++        plan(first, 'Small')
++        pull(second)
++        kitchen(second, 'shopping')
++        assert 'Small' in second.inner_text('#plan-covered')
++        second.click('#plan-forget')
++        second.wait_for_timeout(200)
++        iso.settle(second)
++        assert converge(db, first, second) == [] and not second.locator('#plan-covered').is_visible()
++        plan(first, 'Big')
++        assert brief(cloud(db)) == [('Flour', '100', 'g', 'Big', False)]
++
++
++def test_the_result_says_when_an_earlier_plan_is_counted():
++    with signed_in_pair(recipes=[BIG, SMALL], pantry=STOCK) as (db, first, second):
++        plan(first, 'Small')
++        plan(first, 'Big')
++        kitchen(first)
++        assert 'also counts Small' in first.inner_text('#plan-result')
++
++
++def test_hidden_records_stay_with_their_account_or_guest():
++    with devices() as (db, first, second):
++        put(first, PANTRY, STOCK, uid=None)
++        put(first, 'cookbook', [SMALL], uid=None)
++        plan(first, 'Small', wait=False)                     # guest
++        assert len(hidden(rows(first, uid=None))) == 1 and seen_list(first)[0] == 0
++        sign_in(second, iso.B, recipes=[SMALL], pantry=STOCK)
++        sign_in(first, iso.A, recipes=[SMALL], pantry=STOCK)
++        plan(second, 'Small')
++        assert rows(first) == [] and len(hidden(raw(db, iso.B))) == 1 and hidden(raw(db, iso.A)) == []
+diff --git a/tests/test_shopping_planner.py b/tests/test_shopping_planner.py
+index 68c2172..921871d 100644
+--- a/tests/test_shopping_planner.py
++++ b/tests/test_shopping_planner.py
+@@ -66,7 +66,8 @@ def plan(page, *names):
+ 
+ 
+ def items(page, key=SHOPPING):
+-    return json.loads(iso.ls(page, key) or '[]')
++    """The rows a person sees: hidden records of covered recipes (amount '0') are left out."""
++    return [i for i in json.loads(iso.ls(page, key) or '[]') if not (i.get('kind') == 'amount' and i['amount'] == '0')]
+ 
+ 
+ def amounts(page, key=SHOPPING):
+diff --git a/tests/test_shopping_sync.py b/tests/test_shopping_sync.py
+index 0b48cfc..947f2cf 100644
+--- a/tests/test_shopping_sync.py
++++ b/tests/test_shopping_sync.py
+@@ -358,7 +358,8 @@ def test_planned_rows_never_cross_accounts():
+ 
+ # ---- recipe card buttons ---------------------------------------------------------------------------
+ def amounts(page):
+-    return [(i['amount'], i['source']) for i in rows(page)]
++    # the rows a person sees: hidden records of covered recipes (amount '0') are left out
++    return [(i['amount'], i['source']) for i in rows(page) if not (i.get('kind') == 'amount' and i['amount'] == '0')]
+ 
+ 
+ def two_recipes(button):
+-- 
+2.43.0
+
