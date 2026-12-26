@@ -3543,9 +3543,9 @@ const SLEVELS = [
     const deleted = new Map((tombstones || []).filter(entry => entry.type === type)
       .map(entry => [entry.key, Date.parse(entry.deleted_at) || 0]));
     return (items || []).filter(item => {
-      const key = type === 'cookbook' ? normalize(item && item.name) : shoppingItemKey(item || {});
-      const deletedAt = deleted.get(key);
-      return deletedAt === undefined || (Date.parse(getStamp(item) || 0) || 0) > deletedAt;
+      const keys = type === 'cookbook' ? [normalize(item && item.name)] : shoppingMarkerKeys(item || {});
+      const markers = keys.map(key => deleted.get(key)).filter(marker => marker !== undefined);
+      return !markers.length || (Date.parse(getStamp(item) || 0) || 0) > Math.max(...markers);
     });
   }
 
@@ -3564,22 +3564,137 @@ const SLEVELS = [
   }
 
   function shoppingItemKey(item) {
-    // Planner rows can grow later and can look exactly like a ticked row, so they sync by their own id.
-    if (item.planned && item.id) return 'planned|' + item.id;
+    // A planner row is identified by the version of its content, so a deletion removes exactly what was seen.
+    if (item.planned && item.id) return 'planned|' + versionOf(item);
+    // An amount added from a recipe belongs to that recipe: two recipes needing 300 g are two rows.
+    const owned = item.source && String(item.amount ?? '');
+    return owned ? shoppingTextKey(item) + '|' + normalize(item.source) : shoppingTextKey(item);
+  }
+
+  function shoppingTextKey(item) {
     return [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|');
   }
 
+  // Markers saved before recipes had their own rows carry only the text, and must keep working.
+  function shoppingMarkerKeys(item) {
+    return item.planned && item.id ? [shoppingItemKey(item)] : [shoppingItemKey(item), shoppingTextKey(item)];
+  }
+
+  function deletionKeys(item) {
+    if (!item.planned || !item.id) return [shoppingItemKey(item)];
+    return [...(item.seen || []), versionOf(item)].map(version => 'planned|' + version);
+  }
+
   function mergeShopping(localItems, cloudItems, tombstones = []) {
-    const merged = new Map();
-    [...(cloudItems || []), ...(localItems || [])].forEach(item => {
-      if (!item || !item.name) return;
+    const copies = applyTombstones([...(cloudItems || []), ...(localItems || [])].filter(item => item && item.name),
+      'shopping', tombstones, item => item.updated_at || item.added_at);
+    const merged = new Map(), plans = []; // insertion order is the list order
+    copies.forEach(item => {
+      if (item.planned && item.id && Array.isArray(item.needs)) {
+        plans.push(item);
+        merged.set('\u0000' + item.id, null); // keeps the row's place in the list
+        return;
+      }
       const key = shoppingItemKey(item);
       const previous = merged.get(key);
       const stamp = Date.parse(item.updated_at || item.added_at || 0) || 0;
       const previousStamp = previous ? (Date.parse(previous.updated_at || previous.added_at || 0) || 0) : -1;
       if (!previous || stamp >= previousStamp) merged.set(key, item);
     });
-    return applyTombstones([...merged.values()], 'shopping', tombstones, item => item.updated_at || item.added_at);
+    mergePlanRows(plans).forEach(row => merged.set('\u0000' + row.id, row));
+    return [...merged.values()].filter(Boolean);
+  }
+
+  // ---- Planner rows changed on two devices -----------------------------------------------------------
+  // `v` names a row's content and `seen` the versions it was made from. A copy that another copy has seen is
+  // simply old. Copies made independently are combined: every recipe is kept and what the pantry already
+  // covered is subtracted once. Ticking is a separate newest-wins value (`checked_at`).
+  const PLAN_HISTORY = 30;
+  function versionOf(row) { return String(row.v || row.id); }
+  function stampTime(value) { return Date.parse(value || '') || 0; }
+  function planFields(needs) {
+    const names = [...new Set(needs.map(line => line.recipe))];
+    return { needs, recipes: names, source: names.join(', ') };
+  }
+  function writtenFields(needs) {
+    return needs.length === 1 ? { amount: needs[0].amount, unit: needs[0].unit }
+      : { amount: needs.map(writtenAmount).join(' + '), unit: '' };
+  }
+
+  function mergePlanRows(copies) {
+    const byId = new Map();
+    copies.forEach(row => byId.set(row.id, (byId.get(row.id) || []).concat(row)));
+    const open = [], done = [], rests = [];
+    byId.forEach(group => {
+      const tick = group.reduce((a, b) => stampTime(b.checked_at) >= stampTime(a.checked_at) ? b : a);
+      if (!tick.checked) {
+        group.forEach(row => open.push({ ...row, checked: false, checked_at: tick.checked_at }));
+        return;
+      }
+      done.push(tick);
+      group.forEach(row => { const rest = !row.checked && notBought(row, tick); if (rest) rests.push(rest); });
+    });
+    // A remainder can already be on the list, even ticked: sort it in with the copies of its own id first.
+    if (rests.length) return mergePlanRows(open.concat(done, rests));
+    return done.concat(combinePlans(open));
+  }
+
+  // What an unticked copy asks for beyond what was ticked: it was raised by a device that had not seen the tick.
+  function notBought(row, tick) {
+    if ([...(tick.seen || []), versionOf(tick)].includes(versionOf(row))) return null;
+    const bought = new Set(tick.needs.map(stableText));
+    const needs = row.needs.filter(line => !bought.has(stableText(line)));
+    if (!needs.length) return null;
+    const rest = { ...row, ...planFields(needs), id: row.id + '+' + versionOf(tick), checked: false,
+      v: versionOf(row) + '+', seen: [versionOf(row)] };
+    delete rest.checked_at;
+    if (row.kind === 'text') return Object.assign(rest, writtenFields(needs));
+    const [family, size] = deductUnit(row.unit);
+    const more = stockOf(row, family) - stockOf(tick, family);
+    return more > 0 ? Object.assign(rest, { amount: plainAmount(more, size) }) : null;
+  }
+
+  // Unticked planner rows: one per ingredient, kind and unit family.
+  function combinePlans(rows) {
+    const groups = new Map();
+    rows.forEach(row => {
+      const family = row.kind === 'amount' ? deductUnit(row.unit)?.[0] : '';
+      const id = [ingredientKey(row.name), row.kind, family].join('|');
+      const versions = groups.get(id) || new Map();
+      const same = versions.get(versionOf(row));
+      if (!same || stampTime(row.updated_at) >= stampTime(same.updated_at)) versions.set(versionOf(row), row);
+      groups.set(id, versions);
+    });
+    return [...groups.values()].map(versions => {
+      const old = new Set([...versions.values()].flatMap(row => row.seen || []));
+      const latest = [...versions.values()].filter(row => !old.has(versionOf(row)));
+      return latest.length === 1 ? latest[0] : combine(latest);
+    });
+  }
+
+  function combine(rows) {
+    const newest = rows.slice().sort((a, b) =>
+      stampTime(b.updated_at) - stampTime(a.updated_at) || versionOf(b).localeCompare(versionOf(a)));
+    const taken = new Set(), needs = [];
+    newest.forEach(row => { // one recipe, one set of lines: the newest copy's
+      const mine = row.needs.filter(line => !taken.has(normalize(line.recipe)));
+      needs.push(...mine);
+      mine.forEach(line => taken.add(normalize(line.recipe)));
+    });
+    needs.sort((a, b) => normalize(a.recipe).localeCompare(normalize(b.recipe)));
+    const keeper = rows.slice().sort((a, b) =>
+      stampTime(a.added_at) - stampTime(b.added_at) || String(a.id).localeCompare(String(b.id)))[0];
+    const versions = rows.map(versionOf).sort();
+    const seen = [...new Set(newest.slice().reverse().flatMap(row => row.seen || []).concat(versions))];
+    const result = { ...newest[0], ...planFields(needs), id: keeper.id, added_at: keeper.added_at,
+      v: 'm' + sha256Hex(versions.join()).slice(0, 16), seen: seen.slice(-PLAN_HISTORY),
+      updated_at: new Date(stampTime(newest[0].updated_at) + 1).toISOString() };
+    if (result.kind === 'text') return Object.assign(result, writtenFields(needs));
+    const [family, size] = deductUnit(result.unit);
+    const total = lines => lines.reduce((sum, line) => sum + stockOf(line, family), 0);
+    // What a copy did not have to buy was already in the pantry or on the list. It counts once: the smallest.
+    const offset = Math.min(...rows.map(row => total(row.needs) - stockOf(row, family)));
+    return Object.assign(result, { amount: plainAmount(total(needs) - offset, size) });
   }
 
   // Pantry records merge by immutable item id, never by name: two lots of the
@@ -3779,8 +3894,32 @@ const SLEVELS = [
     return box;
   }
 
-  // A planner row made for other recipes says nothing about whether this recipe's amount is on the list.
-  const answersFor = (item, dish) => !item.planned || (item.recipes || []).some(name => normalize(name) === recipeKey(dish));
+  // Is this recipe line already on the list? A card row belongs to the recipe that added it, and a planner row
+  // covers the recipes it remembers. A line without an amount has nothing to add up: the same name is enough.
+  function listsLine(row, dish, line) {
+    const recipe = normalize(dish.name || 'Recipe');
+    const amount = String(line.amount ?? ''), unit = normalize(line.unit);
+    if (row.planned) {
+      return !row.checked && ingredientKey(row.name) === ingredientKey(line.name) && (row.needs || []).some(need =>
+        normalize(need.recipe) === recipe && need.amount === amount && normalize(need.unit) === unit);
+    }
+    return normalize(row.name) === normalize(line.name) && String(row.amount ?? '') === amount &&
+      normalize(row.unit) === unit && (!amount || normalize(row.source) === recipe);
+  }
+
+  // Unticked and already covering this ingredient for Add missing: typed by hand, or this recipe's own.
+  function waitsFor(row, dish, line) {
+    if (row.checked || canonicalIngredient(row.name) !== canonicalIngredient(line.name)) return false;
+    const recipe = normalize(dish.name || 'Recipe');
+    if (row.planned) return (row.needs || []).some(need => normalize(need.recipe) === recipe);
+    return !row.source || !String(line.amount ?? '') || normalize(row.source) === recipe;
+  }
+
+  function recipeRow(dish, name, amount, unit) {
+    const now = new Date().toISOString();
+    return { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
+      name, amount, unit, source: String(dish.name || 'Recipe'), checked: false, added_at: now, updated_at: now };
+  }
 
   // Adds ONLY the ingredients the pantry matcher reports as missing. Skips anything already on the list,
   // and restores an entry that was deleted earlier (its deletion marker is cleared), like addIngredients().
@@ -3794,24 +3933,15 @@ const SLEVELS = [
       const analysis = matchRecipeToPantry(dish);        // read inside the mutation: always the current pantry
       if (!analysis.missing.length) { say('You already have every ingredient in your pantry. Nothing was added.'); return true; }
       const list = shopping();
-      const mine = list.filter(item => item && answersFor(item, dish));
-      const waiting = new Set(mine.filter(item => !item.checked).map(item => canonicalIngredient(item.name)));
-      const known = new Set(mine.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
       const restore = [];
       let added = 0;
       analysis.missing.forEach(ing => {
         const amount = ing.amount == null ? '' : String(ing.amount);
-        const key = shoppingItemKey({ name: ing.name, amount, unit: ing.unit });
-        if (known.has(key) || waiting.has(canonicalIngredient(ing.name))) return;
-        known.add(key);
-        waiting.add(canonicalIngredient(ing.name));
-        restore.push(key);
-        const now = new Date().toISOString();
-        list.push({
-          id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
-          name: ing.name, amount, unit: ing.unit, source: String(dish.name || 'Recipe'), checked: false,
-          added_at: now, updated_at: now
-        });
+        const line = { name: ing.name, amount, unit: ing.unit };
+        if (list.some(row => row && (listsLine(row, dish, line) || waitsFor(row, dish, line)))) return;
+        const row = recipeRow(dish, ing.name, amount, ing.unit);
+        restore.push(shoppingItemKey(row));
+        list.push(row);
         added++;
       });
       if (!added) { say('The missing ingredients are already on your shopping list.'); return true; }
@@ -4137,19 +4267,17 @@ const SLEVELS = [
       return [...kept, ...fresh];
     };
     const sameLines = (a, b) => a.map(stableText).sort().join() === b.map(stableText).sort().join();
-    const about = needs => {
-      const names = [...new Set(needs.map(line => line.recipe))];
-      return { needs, recipes: names, source: names.join(', ') };
-    };
+    const newId = () => crypto.randomUUID ? crypto.randomUUID() : String(now) + Math.random().toString(16).slice(2);
     const addRow = fields => {
       const stamp = new Date(now).toISOString();
-      list.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(now) + Math.random().toString(16).slice(2),
-        planned: true, checked: false, added_at: stamp, updated_at: stamp, ...fields });
+      list.push({ id: newId(), v: newId(), seen: [], planned: true, checked: false, added_at: stamp, updated_at: stamp,
+        ...fields });
       dirty = true;
     };
     const changeRow = (row, fields) => {
       const stamp = new Date(Math.max(now, (Date.parse(row.updated_at || '') || 0) + 1)).toISOString();
-      list[list.indexOf(row)] = { ...row, ...fields, updated_at: stamp };
+      const seen = [...(row.seen || []), versionOf(row)].slice(-PLAN_HISTORY);
+      list[list.indexOf(row)] = { ...row, ...fields, v: newId(), seen, updated_at: stamp };
       dirty = true;
     };
 
@@ -4179,7 +4307,7 @@ const SLEVELS = [
       if (current.some(item => item && item.checked && ingredientKey(item.name) === group.key)) notes.push('a ticked entry was not counted');
       const say = (bucket, text) => bucket.push(group.name + ': ' + text + (notes.length ? ' (' + notes.join('; ') + ')' : ''));
 
-      const fields = { ...about(needs), check: !!note, note };
+      const fields = { ...planFields(needs), check: !!note, note };
       const target = own[0];
       let raised = '';
       if (target) {
@@ -4219,9 +4347,7 @@ const SLEVELS = [
       if (!needs.length || (target && sameLines(target.needs, needs))) { say('already on your list'); return; }
 
       changes++;
-      const written = needs.length === 1 ? { amount: needs[0].amount, unit: needs[0].unit }
-        : { amount: needs.map(writtenAmount).join(' + '), unit: '' };
-      const fields = { ...written, ...about(needs), check: true, note };
+      const fields = { ...writtenFields(needs), ...planFields(needs), check: true, note };
       if (target) { changeRow(target, fields); say('updated on your list'); return; }
       addRow({ name: group.name, kind: 'text', ...fields });
       say('added for you to check');
@@ -5052,7 +5178,6 @@ const SLEVELS = [
     }
     return runStorageMutation(() => {
     const list = shopping();
-    const existing = new Set(list.filter(item => answersFor(item, dish)).map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
     const keysToRestore = [];
     let added = 0;
     dish.ingredients.forEach(raw => {
@@ -5061,15 +5186,10 @@ const SLEVELS = [
       if (!name) return;
       const amount = source.amount == null ? '' : String(source.amount);
       const unit = String(source.unit || '').trim();
-      const key = [normalize(name), amount, normalize(unit)].join('|');
-      if (existing.has(key)) return;
-      keysToRestore.push(key);
-      existing.add(key);
-      list.push({
-        id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
-        name, amount, unit, source: String(dish.name || 'Recipe'), checked: false,
-        added_at: new Date().toISOString(), updated_at: new Date().toISOString()
-      });
+      if (list.some(row => row && listsLine(row, dish, { name, amount, unit }))) return;
+      const row = recipeRow(dish, name, amount, unit);
+      keysToRestore.push(shoppingItemKey(row));
+      list.push(row);
       added++;
     });
     if (!added) setStatus('Those ingredients are already on your shopping list.');
@@ -5184,7 +5304,9 @@ const SLEVELS = [
       check.addEventListener('change', () => {
         const checked = check.checked;
         runStorageMutation(() => {
-          const updated = shopping().map(entry => entry.id === item.id ? { ...entry, checked, updated_at: new Date().toISOString() } : entry);
+          const stamp = new Date().toISOString();
+          const updated = shopping().map(entry => entry.id !== item.id ? entry
+            : { ...entry, checked, updated_at: stamp, ...(entry.planned ? { checked_at: stamp } : {}) });
           if (writeArray(storageKey('shopping'), updated)) { renderShopping(); updateCounts(); return true; }
           return false;
         });
@@ -5203,7 +5325,10 @@ const SLEVELS = [
       const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
       remove.addEventListener('click', () => {
         runStorageMutation(() => {
-          if (!recordDeletion('shopping', shoppingItemKey(item))) return false;
+          const current = shopping().find(entry => entry.id === item.id) || item; // a sync may have changed it
+          const deleted_at = new Date().toISOString();
+          const markers = deletionKeys(current).map(key => ({ type: 'shopping', key, deleted_at }));
+          if (!writeTombstones(mergeTombstones(deletedItems(), markers))) return false;
           if (writeArray(storageKey('shopping'), shopping().filter(entry => entry.id !== item.id))) { renderShopping(); updateCounts(); return true; }
           return false;
         });
@@ -5529,7 +5654,8 @@ const SLEVELS = [
   byId('clear-shopping-done')?.addEventListener('click', () => {
     runStorageMutation(() => {
     const checked = shopping().filter(item => item.checked);
-    const tombstones = checked.map(item => ({ type: 'shopping', key: shoppingItemKey(item), deleted_at: new Date().toISOString() }));
+    const tombstones = checked.flatMap(item => deletionKeys(item)
+      .map(key => ({ type: 'shopping', key, deleted_at: new Date().toISOString() })));
     if (tombstones.length && !writeTombstones(mergeTombstones(deletedItems(), tombstones))) return;
     if (writeArray(storageKey('shopping'), shopping().filter(item => !item.checked))) { renderShopping(); updateCounts(); return true; }
     return false;
