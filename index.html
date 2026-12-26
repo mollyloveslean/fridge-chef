@@ -578,6 +578,9 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .plan-result h4{margin:14px 0 4px}
 .plan-result ul{padding-left:20px}
 .plan-result li,.plan-result p{margin:5px 0;overflow-wrap:anywhere}
+#plan-covered{overflow-wrap:anywhere}
+#plan-covered[hidden]{display:none}
+#plan-covered .btn{display:block;margin-top:8px;padding:8px 12px;font-size:.8rem}
 .shopping-item .shopping-check{display:block;margin-top:3px;font-size:.74rem;font-weight:800;color:var(--accent-dark)}
 .shopping-item.needs-check .shopping-amount{white-space:normal;max-width:38%;overflow-wrap:anywhere;text-align:right}
 @media(max-width:700px){.plan-bar{bottom:calc(86px + env(safe-area-inset-bottom))}}
@@ -796,6 +799,8 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. Synced across devices when you are signed in.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
       <form class='smart-add-form' id='shopping-add-form'><input class='smart-add-input' id='shopping-custom-input' maxlength='90' placeholder='Add an item, e.g. olive oil' aria-label='New shopping item'><button class='btn' type='submit'>Add item</button></form>
       <div id='shopping-list' class='shopping-list'></div>
+      <div class='smart-safety-note' id='plan-covered' hidden><span id='plan-covered-text'></span>
+        <button class='btn secondary' id='plan-forget' type='button'>Stop counting them</button></div>
       <p class='smart-safety-note'>Ingredient amounts are suggestions from the recipe. Check package labels and quantities when shopping, especially for ingredients you need to avoid.</p>
     </section>
     <section id='smart-pantry-panel' hidden>
@@ -3612,6 +3617,10 @@ const SLEVELS = [
   const PLAN_HISTORY = 30;
   function versionOf(row) { return String(row.v || row.id); }
   function stampTime(value) { return Date.parse(value || '') || 0; }
+  // The planner also records what the pantry or a card row already covers, so that another device's plan can
+  // add to it. Such a record asks to buy nothing (amount '0') and is never shown or counted as an item.
+  function isCoveredOnly(item) { return !!(item && item.planned && item.kind === 'amount' && item.amount === '0'); }
+  function totalOf(lines, family) { return lines.reduce((sum, line) => sum + stockOf(line, family), 0); }
   function planFields(needs) {
     const names = [...new Set(needs.map(line => line.recipe))];
     return { needs, recipes: names, source: names.join(', ') };
@@ -3650,8 +3659,9 @@ const SLEVELS = [
     delete rest.checked_at;
     if (row.kind === 'text') return Object.assign(rest, writtenFields(needs));
     const [family, size] = deductUnit(row.unit);
-    const more = stockOf(row, family) - stockOf(tick, family);
-    return more > 0 ? Object.assign(rest, { amount: plainAmount(more, size) }) : null;
+    const more = Math.max(0, stockOf(row, family) - stockOf(tick, family));
+    const left = Math.max(0, totalOf(needs, family) - more);
+    return Object.assign(rest, { amount: plainAmount(more, size), stockOffset: Math.min(left, row.stockOffset ?? left) });
   }
 
   // Unticked planner rows: one per ingredient, kind and unit family.
@@ -3675,11 +3685,15 @@ const SLEVELS = [
   function combine(rows) {
     const newest = rows.slice().sort((a, b) =>
       stampTime(b.updated_at) - stampTime(a.updated_at) || versionOf(b).localeCompare(versionOf(a)));
-    const taken = new Set(), needs = [];
+    const taken = new Set(), needs = [], listed = new Map();
     newest.forEach(row => { // one recipe, one set of lines: the newest copy's
       const mine = row.needs.filter(line => !taken.has(normalize(line.recipe)));
       needs.push(...mine);
-      mine.forEach(line => taken.add(normalize(line.recipe)));
+      mine.forEach(line => {
+        const recipe = normalize(line.recipe);
+        taken.add(recipe);
+        if (row.listed && row.listed[recipe]) listed.set(recipe, row.listed[recipe]);
+      });
     });
     needs.sort((a, b) => normalize(a.recipe).localeCompare(normalize(b.recipe)));
     const keeper = rows.slice().sort((a, b) =>
@@ -3691,10 +3705,17 @@ const SLEVELS = [
       updated_at: new Date(stampTime(newest[0].updated_at) + 1).toISOString() };
     if (result.kind === 'text') return Object.assign(result, writtenFields(needs));
     const [family, size] = deductUnit(result.unit);
-    const total = lines => lines.reduce((sum, line) => sum + stockOf(line, family), 0);
-    // What a copy did not have to buy was already in the pantry or on the list. It counts once: the smallest.
-    const offset = Math.min(...rows.map(row => total(row.needs) - stockOf(row, family)));
-    return Object.assign(result, { amount: plainAmount(total(needs) - offset, size) });
+    // `stockOffset` is the usable pantry stock a copy saw, in exact base units. The lowest counts, once.
+    // For rows saved before the field existed it is inferred from what they did not ask to buy.
+    const recorded = row => Number.isSafeInteger(row.stockOffset) && row.stockOffset >= 0;
+    const stock = Math.min(...rows.map(row => recorded(row) ? row.stockOffset
+      : Math.max(0, totalOf(row.needs, family) - stockOf(row, family))));
+    // `listed` is what card rows already hold per recipe. An inferred figure includes that already.
+    const onCards = rows.every(recorded) ? [...listed.values()].reduce((sum, steps) => sum + steps, 0) : 0;
+    // An amount is never lowered, so no copy's figure may shrink.
+    const amount = Math.max(0, totalOf(needs, family) - stock - onCards, ...rows.map(row => stockOf(row, family)));
+    return Object.assign(result, { amount: plainAmount(amount, size), stockOffset: stock,
+      listed: Object.fromEntries(listed) });
   }
 
   // Pantry records merge by immutable item id, never by name: two lots of the
@@ -3897,6 +3918,7 @@ const SLEVELS = [
   // Is this recipe line already on the list? A card row belongs to the recipe that added it, and a planner row
   // covers the recipes it remembers. A line without an amount has nothing to add up: the same name is enough.
   function listsLine(row, dish, line) {
+    if (isCoveredOnly(row)) return false; // nothing is on the list for it
     const recipe = normalize(dish.name || 'Recipe');
     const amount = String(line.amount ?? ''), unit = normalize(line.unit);
     if (row.planned) {
@@ -3909,7 +3931,7 @@ const SLEVELS = [
 
   // Unticked and already covering this ingredient for Add missing: typed by hand, or this recipe's own.
   function waitsFor(row, dish, line) {
-    if (row.checked || canonicalIngredient(row.name) !== canonicalIngredient(line.name)) return false;
+    if (row.checked || isCoveredOnly(row) || canonicalIngredient(row.name) !== canonicalIngredient(line.name)) return false;
     const recipe = normalize(dish.name || 'Recipe');
     if (row.planned) return (row.needs || []).some(need => normalize(need.recipe) === recipe);
     return !row.source || !String(line.amount ?? '') || normalize(row.source) === recipe;
@@ -4283,9 +4305,9 @@ const SLEVELS = [
 
     wanted.forEach(group => {
       const open = openRows(group.key);
-      const own = open.filter(item => planned(item, 'amount') && stockOf(item, group.family));
+      const own = open.filter(item => planned(item, 'amount') && deductUnit(item.unit)?.[0] === group.family);
       const needs = combine(own, group.lines);
-      const total = needs.reduce((sum, line) => sum + stockOf(line, group.family), 0);
+      const total = totalOf(needs, group.family);
       const same = stock.filter(item => ingredientKey(item.name) === group.key);
       const have = same.reduce((sum, item) => sum + stockOf(item, group.family), 0);
       const uncounted = same.filter(item => !stockOf(item, group.family));
@@ -4307,16 +4329,24 @@ const SLEVELS = [
       if (current.some(item => item && item.checked && ingredientKey(item.name) === group.key)) notes.push('a ticked entry was not counted');
       const say = (bucket, text) => bucket.push(group.name + ': ' + text + (notes.length ? ' (' + notes.join('; ') + ')' : ''));
 
-      const fields = { ...planFields(needs), check: !!note, note };
+      const listed = {};
+      counted.forEach(item => {
+        const recipe = normalize(item.source);
+        listed[recipe] = (listed[recipe] || 0) + stockOf(item, group.family);
+      });
+      const earlier = [...new Set(needs.map(line => line.recipe).filter(name => !selected.has(normalize(name))))];
+      if (earlier.length) notes.push('also counts ' + earlier.join(', ') + ' from an earlier plan');
+      const fields = { ...planFields(needs), stockOffset: have, listed, check: !!note, note };
       const target = own[0];
       let raised = '';
       if (target) {
         const size = deductUnit(target.unit)[1], before = scaled(target.amount, size);
         if (extra) {
           changeRow(target, { ...fields, amount: plainAmount(before + extra, size) });
-          raised = 'raised from ' + amountText(before, size, target.unit) + ' to ' + amountText(before + extra, size, target.unit);
-        } else if (!sameLines(target.needs, needs)) changeRow(target, fields);
-      } else if (extra) {
+          if (before) raised = 'raised from ' + amountText(before, size, target.unit) + ' to ' + amountText(before + extra, size, target.unit);
+        } else if (!sameLines(target.needs, needs) || target.stockOffset !== have ||
+            stableText(target.listed || {}) !== stableText(listed)) changeRow(target, fields);
+      } else { // also with nothing to buy: the requirement still has to be on record
         addRow({ name: group.name, amount: plainAmount(extra, group.size), unit: group.unit, kind: 'amount', ...fields });
       }
       if (!short) { say(covered, show(total) + ' needed, pantry has ' + show(have)); return; }
@@ -4439,6 +4469,27 @@ const SLEVELS = [
       return saved;
     }).then(() => { plannerBusy = false; updatePlannerBar(); });
   }
+
+  // Hidden records have no row to remove, so this is how a person drops them (for example after cooking).
+  function renderCoveredNote() {
+    const box = byId('plan-covered');
+    if (!box) return;
+    const names = [...new Set(shopping().filter(isCoveredOnly).flatMap(row => row.recipes || []))];
+    box.hidden = !names.length;
+    byId('plan-covered-text').textContent = names.length
+      ? 'Not listed: ingredients already covered for ' + names.join(', ') + '. They still count in your next plan.' : '';
+  }
+
+  byId('plan-forget')?.addEventListener('click', () => runStorageMutation(() => {
+    const list = shopping(), deleted_at = new Date().toISOString();
+    const markers = list.filter(isCoveredOnly).flatMap(deletionKeys).map(key => ({ type: 'shopping', key, deleted_at }));
+    if (!writeTombstones(mergeTombstones(deletedItems(), markers))) return false;
+    if (!writeArray(storageKey('shopping'), list.filter(item => !isCoveredOnly(item)))) return false;
+    clearPlanResult();
+    renderShopping();
+    updateCounts();
+    return true;
+  }));
 
   byId('plan-generate')?.addEventListener('click', generateShoppingPlan);
   byId('plan-clear')?.addEventListener('click', () => {
@@ -4913,7 +4964,8 @@ const SLEVELS = [
     const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
     const found = [
       snapshot.data.cookbook.length ? count(snapshot.data.cookbook.length, 'recipe', 'recipes') : '',
-      snapshot.data.shopping.length ? count(snapshot.data.shopping.length, 'shopping item', 'shopping items') : '',
+      snapshot.data.shopping.filter(item => !isCoveredOnly(item)).length
+        ? count(snapshot.data.shopping.filter(item => !isCoveredOnly(item)).length, 'shopping item', 'shopping items') : '',
       snapshot.data.pantry.filter(item => item && !item.deletedAt).length
         ? count(snapshot.data.pantry.filter(item => item && !item.deletedAt).length, 'pantry item', 'pantry items') : ''
     ].filter(Boolean).join(', ') || 'saved items';
@@ -5143,7 +5195,7 @@ const SLEVELS = [
 
   function updateCounts() {
     const recipes = cookbook().length;
-    const items = shopping().filter(item => !item.checked).length;
+    const items = shopping().filter(item => !item.checked && !isCoveredOnly(item)).length;
     if (byId('home-cookbook-count')) byId('home-cookbook-count').textContent = recipes;
     if (byId('home-shopping-count')) byId('home-shopping-count').textContent = items;
     if (byId('smart-cookbook-total')) byId('smart-cookbook-total').textContent = recipes + (recipes === 1 ? ' recipe' : ' recipes');
@@ -5291,7 +5343,8 @@ const SLEVELS = [
     const box = byId('shopping-list');
     if (!box) return;
     box.innerHTML = '';
-    const list = shopping();
+    renderCoveredNote();
+    const list = shopping().filter(item => !isCoveredOnly(item));
     if (!list.length) {
       box.appendChild(emptyState('Your list is empty', 'Add ingredients from a saved recipe or type an item above.'));
       return;

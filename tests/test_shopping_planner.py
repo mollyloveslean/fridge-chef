@@ -66,7 +66,8 @@ def plan(page, *names):
 
 
 def items(page, key=SHOPPING):
-    return json.loads(iso.ls(page, key) or '[]')
+    """The rows a person sees: hidden records of covered recipes (amount '0') are left out."""
+    return [i for i in json.loads(iso.ls(page, key) or '[]') if not (i.get('kind') == 'amount' and i['amount'] == '0')]
 
 
 def amounts(page, key=SHOPPING):

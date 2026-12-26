@@ -358,7 +358,8 @@ def test_planned_rows_never_cross_accounts():
 
 # ---- recipe card buttons ---------------------------------------------------------------------------
 def amounts(page):
-    return [(i['amount'], i['source']) for i in rows(page)]
+    # the rows a person sees: hidden records of covered recipes (amount '0') are left out
+    return [(i['amount'], i['source']) for i in rows(page) if not (i.get('kind') == 'amount' and i['amount'] == '0')]
 
 
 def two_recipes(button):
