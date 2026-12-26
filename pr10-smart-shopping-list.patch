@@ -1,0 +1,941 @@
+From bbc81a8c20730c7cafd99f0893c93b31772d8529 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:16:57 +0000
+Subject: [PATCH] PR10: quantity-aware shopping planner for saved recipes
+
+Select several saved recipes and generate one shopping list of what the pantry does not cover.
+
+- Uses the PR4 unit rules and ingredient aliases. Each pantry lot is counted once.
+- Unverifiable amounts are listed as written and marked "Check quantity".
+- Never writes the pantry. No schema or server changes.
+- Planner rows remember their recipes (planning again does not double; other recipes add up)
+  and sync by their own id, so they cannot replace a ticked row with the same text.
+- Amounts typed by hand or added for unselected recipes are not subtracted.
+- "Add ingredients"/"Add missing" ignore planner rows made for other recipes.
+
+Tests (run serially): 135 passed, 0 failed (104 existing, 31 new).
+In a 4-process run one PR4 timing test failed once (1.2 s button lock expired under load).
+---
+ .github/workflows/pr3-backend-tests.yml |   8 +-
+ index.html                              | 300 ++++++++++++++-
+ tests/test_shopping_planner.py          | 473 ++++++++++++++++++++++++
+ 3 files changed, 771 insertions(+), 10 deletions(-)
+ create mode 100644 tests/test_shopping_planner.py
+
+diff --git a/.github/workflows/pr3-backend-tests.yml b/.github/workflows/pr3-backend-tests.yml
+index 5a880fa..48b334e 100644
+--- a/.github/workflows/pr3-backend-tests.yml
++++ b/.github/workflows/pr3-backend-tests.yml
+@@ -5,6 +5,7 @@ on:
+     branches:
+       - feature/pr3-pantry-recipes-backend
+       - feature/pr4-ingredient-deduction
++      - feature/pr10-smart-shopping-list
+   pull_request:
+     branches:
+       - main
+@@ -14,6 +15,7 @@ on:
+       - 'tests/test_pantry_recipes_frontend.py'
+       - 'tests/test_account_isolation.py'
+       - 'tests/test_pantry_ingredient_deduction.py'
++      - 'tests/test_shopping_planner.py'
+       - 'index.html'
+       - '.github/workflows/pr3-backend-tests.yml'
+   workflow_dispatch:
+@@ -28,7 +30,7 @@ concurrency:
+ jobs:
+   backend-and-browser-tests:
+     runs-on: ubuntu-latest
+-    timeout-minutes: 15
++    timeout-minutes: 20
+     env:
+       GEMINI_API_KEY: test-key
+     steps:
+@@ -49,5 +51,5 @@ jobs:
+       - name: Install Chromium for browser tests
+         run: python -m playwright install --with-deps chromium
+ 
+-      - name: Run pantry API, pantry frontend, account-isolation and deduction suites
+-        run: python -m pytest tests/test_pantry_recipes.py tests/test_pantry_recipes_frontend.py tests/test_account_isolation.py tests/test_pantry_ingredient_deduction.py -q
++      - name: Run pantry API, pantry frontend, account-isolation, deduction and shopping planner suites
++        run: python -m pytest tests/test_pantry_recipes.py tests/test_pantry_recipes_frontend.py tests/test_account_isolation.py tests/test_pantry_ingredient_deduction.py tests/test_shopping_planner.py -q
+diff --git a/index.html b/index.html
+index c647d55..9caca41 100644
+--- a/index.html
++++ b/index.html
+@@ -565,6 +565,22 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
+ .shopping-item.done .shopping-name{text-decoration:line-through;color:var(--muted)}
+ .shopping-remove{border:0;background:none;color:var(--muted);font-size:1.15rem;padding:7px;cursor:pointer;border-radius:8px}
+ .shopping-remove:hover{background:var(--bg1);color:#c0182f}
++
++/* Shopping planner */
++.plan-select{display:inline-flex;align-items:center;gap:8px;min-height:32px;margin-bottom:4px;font-weight:700;font-size:.85rem;cursor:pointer}
++.plan-select input{width:20px;height:20px;accent-color:var(--accent)}
++.plan-bar{position:sticky;bottom:12px;z-index:15;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:16px 0;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
++.plan-bar[hidden],.plan-result[hidden]{display:none}
++.plan-count{flex:1 1 200px;min-width:0;font-weight:800;font-size:.9rem}
++.plan-bar .btn{flex:1 1 auto;padding:10px 8px;font-size:.8rem}
++@media(min-width:701px){.plan-bar .btn{flex:0 0 auto;padding:10px 14px}}
++.plan-bar .btn[disabled]{opacity:.55;cursor:default;transform:none}
++.plan-result h4{margin:14px 0 4px}
++.plan-result ul{padding-left:20px}
++.plan-result li,.plan-result p{margin:5px 0;overflow-wrap:anywhere}
++.shopping-item .shopping-check{display:block;margin-top:3px;font-size:.74rem;font-weight:800;color:var(--accent-dark)}
++.shopping-item.needs-check .shopping-amount{white-space:normal;max-width:38%;overflow-wrap:anywhere;text-align:right}
++@media(max-width:700px){.plan-bar{bottom:calc(86px + env(safe-area-inset-bottom))}}
+ .smart-safety-note{font-size:.78rem;color:var(--muted);line-height:1.5;margin-top:16px}
+ .smart-finish-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+ .smart-finish-actions .btn{flex:1 1 190px}
+@@ -767,7 +783,14 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
+       <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Synced across devices when you are signed in. Guests keep a local copy.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
+       <p class='smart-safety-note cookbook-match-note' id='cookbook-match-note'></p>
+       <p class='smart-action-status' id='cookbook-status' role='status' aria-live='polite'></p>
++      <p class='smart-safety-note' id='plan-hint' hidden>The shopping planner does check quantities. Tick everything you will cook together, so pantry stock is counted once. Amounts you typed yourself are not subtracted.</p>
+       <div id='cookbook-list'></div>
++      <div class='plan-bar' id='plan-bar' role='group' aria-label='Shopping planner' hidden>
++        <p class='plan-count' id='plan-count' role='status' aria-live='polite'></p>
++        <button class='btn secondary' id='plan-clear' type='button'>Clear selection</button>
++        <button class='btn' id='plan-generate' type='button'>&#128722; Generate shopping list</button>
++      </div>
++      <div class='panel plan-result' id='plan-result' role='region' aria-label='Shopping plan' tabindex='-1' hidden></div>
+     </section>
+     <section id='smart-shopping-panel' hidden>
+       <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. Synced across devices when you are signed in.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
+@@ -3432,6 +3455,10 @@ const SLEVELS = [
+   let cookingScope = storageScope; // the account that opened it
+   let deductedSession = -1;        // the one session already deducted, if any
+   let deductionReview = null;      // the open preview, or null
++  // Shopping planner state, also cleared by switchStorageScope().
++  const plannerSelection = new Set(); // recipe keys ticked in My cookbook
++  let plannerEpoch = 0;               // grows on every account switch
++  let plannerBusy = false;
+ 
+   const readArray = key => {
+     try {
+@@ -3537,6 +3564,8 @@ const SLEVELS = [
+   }
+ 
+   function shoppingItemKey(item) {
++    // Planner rows can grow later and can look exactly like a ticked row, so they sync by their own id.
++    if (item.planned && item.id) return 'planned|' + item.id;
+     return [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|');
+   }
+ 
+@@ -3750,6 +3779,9 @@ const SLEVELS = [
+     return box;
+   }
+ 
++  // A planner row made for other recipes says nothing about whether this recipe's amount is on the list.
++  const answersFor = (item, dish) => !item.planned || (item.recipes || []).some(name => normalize(name) === recipeKey(dish));
++
+   // Adds ONLY the ingredients the pantry matcher reports as missing. Skips anything already on the list,
+   // and restores an entry that was deleted earlier (its deletion marker is cleared), like addIngredients().
+   function addMissingIngredients(dish, notify) {
+@@ -3762,8 +3794,9 @@ const SLEVELS = [
+       const analysis = matchRecipeToPantry(dish);        // read inside the mutation: always the current pantry
+       if (!analysis.missing.length) { say('You already have every ingredient in your pantry. Nothing was added.'); return true; }
+       const list = shopping();
+-      const waiting = new Set(list.filter(item => item && !item.checked).map(item => canonicalIngredient(item.name)));
+-      const known = new Set(list.map(item => shoppingItemKey(item || {})));
++      const mine = list.filter(item => item && answersFor(item, dish));
++      const waiting = new Set(mine.filter(item => !item.checked).map(item => canonicalIngredient(item.name)));
++      const known = new Set(mine.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
+       const restore = [];
+       let added = 0;
+       analysis.missing.forEach(ing => {
+@@ -3820,12 +3853,16 @@ const SLEVELS = [
+   const stableText = value => JSON.stringify(value, (key, part) => part && typeof part === 'object' && !Array.isArray(part)
+     ? Object.fromEntries(Object.keys(part).sort().map(name => [name, part[name]])) : part);
+ 
+-  // Pure: reads the recipe and the pantry records it is given, changes neither.
+-  function buildDeductionPlan(dish, items) {
++  // Records whose quantity can be relied on: not deleted or expired, positive, and with an id of their own.
++  function countableStock(items) {
+     const idCount = new Map();
+     items.forEach(item => { if (item && item.id) idCount.set(String(item.id), (idCount.get(String(item.id)) || 0) + 1); });
+-    // A record can only be updated safely if its id identifies it alone.
+-    const stock = usablePantryItems(items).filter(item => item.id && idCount.get(String(item.id)) === 1 && positiveNumber(item.quantity));
++    return usablePantryItems(items).filter(item => item.id && idCount.get(String(item.id)) === 1 && positiveNumber(item.quantity));
++  }
++
++  // Pure: reads the recipe and the pantry records it is given, changes neither.
++  function buildDeductionPlan(dish, items) {
++    const stock = countableStock(items);
+ 
+     // One row per ingredient and unit family, so an ingredient listed twice cannot use the same stock twice.
+     const grouped = new Map();
+@@ -4053,6 +4090,237 @@ const SLEVELS = [
+   };
+   byId('review-deductions')?.addEventListener('click', openDeductionReview);
+ 
++  // ---- Shopping planner: several saved recipes -> one list of what the pantry does not cover ------------
++  // Uses the deduction rules above for units and stock. It only ever writes the shopping list.
++  const ingredientKey = name => canonicalIngredient(name) || '~' + normalize(name);
++  const plainAmount = (steps, size) => (steps / (size * DEDUCT_SCALE)).toFixed(9).replace(/\.?0+$/, '');
++  const writtenAmount = line => [line.amount, line.unit].filter(Boolean).join(' ') || 'amount not given';
++  const stockText = items => items.map(item => item.quantity + ' ' + (item.unit || '(no unit)')).join(', ');
++  const stockOf = (entry, family) => deductUnit(entry.unit)?.[0] === family
++    ? scaled(entry.quantity ?? entry.amount, deductUnit(entry.unit)[1]) : 0;
++
++  // Pure: returns a new shopping list and what to tell the person. Rows made by hand or from a recipe card are
++  // never edited. The planner's own unticked rows remember which recipe needs what, so that planning again
++  // does not double an amount, and planning another recipe adds to it. An amount is never lowered.
++  function buildShoppingPlan(recipes, pantryItems, current) {
++    const stock = countableStock(pantryItems);
++    const wanted = new Map(), unclear = new Map(), noList = [], selected = new Set();
++    recipes.forEach(dish => {
++      const recipe = String(dish.name);
++      selected.add(normalize(recipe));
++      const ingredients = recipeIngredientList(dish);
++      if (!ingredients.length) noList.push(recipe);
++      ingredients.forEach(ing => {
++        const key = ingredientKey(ing.name), unit = deductUnit(ing.unit);
++        const exact = unit && scaled(ing.amount, unit[1]);
++        const map = exact ? wanted : unclear, id = exact ? key + '|' + unit[0] : key;
++        const group = map.get(id) || { key, name: ing.name, lines: [], family: exact ? unit[0] : '',
++          unit: exact ? ing.unit.toLowerCase() : '', size: exact ? unit[1] : 1 };
++        group.lines.push({ recipe, amount: String(ing.amount), unit: ing.unit });
++        map.set(id, group);
++      });
++    });
++
++    const list = current.slice(), buy = [], check = [], covered = [];
++    let changes = 0, dirty = false;
++    const now = Date.now();
++    const openRows = key => current.filter(item => item && item.name && !item.checked && ingredientKey(item.name) === key);
++    const planned = (item, kind) => item.planned && item.kind === kind && Array.isArray(item.needs);
++    // What the open planner rows remember for other recipes, plus the selected recipes' lines as they are now.
++    const combine = (own, fresh) => {
++      const seen = new Set(selected), kept = [];
++      own.forEach(row => {
++        const taken = row.needs.filter(line => !seen.has(normalize(line.recipe)));
++        kept.push(...taken);
++        taken.forEach(line => seen.add(normalize(line.recipe)));
++      });
++      return [...kept, ...fresh];
++    };
++    const sameLines = (a, b) => a.map(stableText).sort().join() === b.map(stableText).sort().join();
++    const about = needs => {
++      const names = [...new Set(needs.map(line => line.recipe))];
++      return { needs, recipes: names, source: names.join(', ') };
++    };
++    const addRow = fields => {
++      const stamp = new Date(now).toISOString();
++      list.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(now) + Math.random().toString(16).slice(2),
++        planned: true, checked: false, added_at: stamp, updated_at: stamp, ...fields });
++      dirty = true;
++    };
++    const changeRow = (row, fields) => {
++      const stamp = new Date(Math.max(now, (Date.parse(row.updated_at || '') || 0) + 1)).toISOString();
++      list[list.indexOf(row)] = { ...row, ...fields, updated_at: stamp };
++      dirty = true;
++    };
++
++    wanted.forEach(group => {
++      const open = openRows(group.key);
++      const own = open.filter(item => planned(item, 'amount') && stockOf(item, group.family));
++      const needs = combine(own, group.lines);
++      const total = needs.reduce((sum, line) => sum + stockOf(line, group.family), 0);
++      const same = stock.filter(item => ingredientKey(item.name) === group.key);
++      const have = same.reduce((sum, item) => sum + stockOf(item, group.family), 0);
++      const uncounted = same.filter(item => !stockOf(item, group.family));
++      const short = Math.max(0, total - have);
++      const show = steps => amountText(steps, group.size, group.unit);
++
++      // A row added from a recipe card counts only towards that recipe. Anything else is left out of the sum.
++      const names = new Set(needs.map(line => normalize(line.recipe)));
++      const byHand = open.filter(item => !item.planned);
++      const counted = byHand.filter(item => names.has(normalize(item.source)) && stockOf(item, group.family));
++      const separate = byHand.filter(item => !counted.includes(item));
++      const sum = rows => rows.reduce((steps, item) => steps + stockOf(item, group.family), 0);
++      const extra = Math.max(0, short - sum(counted) - sum(own));
++
++      const note = uncounted.length ? 'Pantry also has ' + stockText(uncounted) + ', which was not counted' : '';
++      const notes = note ? [note] : [];
++      if (sum(separate)) notes.push('your list also has ' + show(sum(separate)) + ' added separately, check you are not buying twice');
++      if (separate.some(item => !stockOf(item, group.family))) notes.push('your list also has this with no comparable amount');
++      if (current.some(item => item && item.checked && ingredientKey(item.name) === group.key)) notes.push('a ticked entry was not counted');
++      const say = (bucket, text) => bucket.push(group.name + ': ' + text + (notes.length ? ' (' + notes.join('; ') + ')' : ''));
++
++      const fields = { ...about(needs), check: !!note, note };
++      const target = own[0];
++      let raised = '';
++      if (target) {
++        const size = deductUnit(target.unit)[1], before = scaled(target.amount, size);
++        if (extra) {
++          changeRow(target, { ...fields, amount: plainAmount(before + extra, size) });
++          raised = 'raised from ' + amountText(before, size, target.unit) + ' to ' + amountText(before + extra, size, target.unit);
++        } else if (!sameLines(target.needs, needs)) changeRow(target, fields);
++      } else if (extra) {
++        addRow({ name: group.name, amount: plainAmount(extra, group.size), unit: group.unit, kind: 'amount', ...fields });
++      }
++      if (!short) { say(covered, show(total) + ' needed, pantry has ' + show(have)); return; }
++      if (extra) changes++;
++      say(note ? check : buy, !extra ? show(short) + ' to buy, already on your list' : raised || show(extra) + ' added');
++    });
++
++    // Amounts that cannot be calculated are never treated as covered: they are listed as written.
++    unclear.forEach(group => {
++      const open = openRows(group.key);
++      const own = open.filter(item => planned(item, 'text'));
++      // The same line already added from that recipe's card (or a bare name for a bare name) is enough.
++      const others = open.filter(item => !item.planned).map(item => ({ item,
++        text: writtenAmount({ amount: String(item.amount ?? ''), unit: String(item.unit || '').trim() }).toLowerCase() }));
++      const fresh = group.lines.filter(line => {
++        const found = others.findIndex(other => other.text === writtenAmount(line).toLowerCase() &&
++          (!line.amount || normalize(other.item.source) === normalize(line.recipe)));
++        if (found < 0) return true;
++        others.splice(found, 1);
++        return false;
++      });
++      const needs = combine(own, fresh);
++      const held = stock.filter(item => ingredientKey(item.name) === group.key);
++      const note = held.length ? 'Pantry has ' + stockText(held) + '; check whether that is enough' : '';
++      const say = status => check.push(group.name + ': ' + group.lines.map(writtenAmount).join(' + ') + ', ' + status +
++        (note ? ' (' + note + ')' : ''));
++      const target = own[0];
++      if (!needs.length || (target && sameLines(target.needs, needs))) { say('already on your list'); return; }
++
++      changes++;
++      const written = needs.length === 1 ? { amount: needs[0].amount, unit: needs[0].unit }
++        : { amount: needs.map(writtenAmount).join(' + '), unit: '' };
++      const fields = { ...written, ...about(needs), check: true, note };
++      if (target) { changeRow(target, fields); say('updated on your list'); return; }
++      addRow({ name: group.name, kind: 'text', ...fields });
++      say('added for you to check');
++    });
++
++    return { list, buy, check, covered, noList, changes, dirty };
++  }
++
++  function clearPlanResult() {
++    const panel = byId('plan-result');
++    if (panel) { panel.textContent = ''; panel.hidden = true; }
++  }
++
++  function resetShoppingPlanner() {
++    plannerSelection.clear();
++    plannerEpoch++;
++    clearPlanResult();
++  }
++
++  function updatePlannerBar() {
++    const bar = byId('plan-bar');
++    if (!bar) return;
++    const saved = cookbook(), keys = new Set(saved.map(recipeKey));
++    plannerSelection.forEach(key => { if (!keys.has(key)) plannerSelection.delete(key); });
++    const count = plannerSelection.size;
++    bar.hidden = byId('plan-hint').hidden = !saved.length;
++    byId('plan-count').textContent = count
++      ? count + (count === 1 ? ' recipe' : ' recipes') + ' selected' : 'Select recipes to plan your shopping';
++    byId('plan-generate').disabled = !count || plannerBusy;
++    byId('plan-clear').disabled = !count;
++  }
++
++  function planPanel(title, message) {
++    const panel = byId('plan-result');
++    panel.textContent = '';
++    panel.hidden = false;
++    panel.append(element('h3', '', title), element('p', '', message));
++    return panel;
++  }
++
++  function showPlanResult(plan, recipeCount) {
++    const planned = plan.buy.length + plan.check.length + plan.covered.length;
++    const from = recipeCount + (recipeCount === 1 ? ' recipe' : ' recipes');
++    const panel = plan.changes
++      ? planPanel('Shopping list updated', plan.changes + (plan.changes === 1 ? ' row' : ' rows') +
++          ' added or updated from ' + from + '. Your pantry was not changed.')
++      : planPanel('Nothing to add', planned
++          ? 'Your pantry and shopping list already account for these ingredients. Your pantry was not changed.'
++          : 'There are no ingredients to plan in this selection.');
++    [['buy', 'To buy'], ['check', 'Check quantity'], ['covered', 'Covered by your pantry']].forEach(([name, title]) => {
++      if (!plan[name].length) return;
++      const section = element('div'), lines = element('ul');
++      section.dataset.plan = name;
++      plan[name].forEach(text => lines.appendChild(element('li', '', text)));
++      section.append(element('h4', '', title), lines);
++      panel.appendChild(section);
++    });
++    if (plan.noList.length) panel.appendChild(element('p', 'muted', 'No ingredient list: ' + plan.noList.join(', ')));
++    const actions = element('div', 'smart-recipe-actions');
++    const view = element('button', 'btn', 'View shopping list'), close = element('button', 'btn secondary', 'Close');
++    view.type = close.type = 'button';
++    view.id = 'plan-result-view';
++    view.addEventListener('click', () => { setSmartTab('shopping'); document.querySelector('[data-smart-tab="shopping"]')?.focus(); });
++    close.addEventListener('click', () => { clearPlanResult(); byId('plan-generate').focus(); });
++    actions.append(view, close);
++    panel.appendChild(actions);
++  }
++
++  function generateShoppingPlan(event) {
++    if (plannerBusy || !plannerSelection.size || (event && event.detail > 1)) return;
++    const keys = new Set(plannerSelection), epoch = plannerEpoch;
++    plannerBusy = true;
++    updatePlannerBar();
++    runStorageMutation(() => {
++      if (epoch !== plannerEpoch) return false; // switched accounts while waiting for the lock
++      const recipes = cookbook().filter(dish => keys.has(recipeKey(dish))); // everything is read inside the lock
++      if (!recipes.length) return false;
++      const plan = buildShoppingPlan(recipes, pantry(), shopping());
++      const saved = !plan.dirty || writeArray(storageKey('shopping'), plan.list);
++      if (saved) {
++        renderShopping();
++        updateCounts();
++        showPlanResult(plan, recipes.length);
++      } else {
++        planPanel('Could not save your list', 'Nothing was added. Free some browser storage and try again.');
++      }
++      byId('plan-result').focus({ preventScroll: true });
++      byId('plan-result').scrollIntoView({ block: 'nearest' });
++      return saved;
++    }).then(() => { plannerBusy = false; updatePlannerBar(); });
++  }
++
++  byId('plan-generate')?.addEventListener('click', generateShoppingPlan);
++  byId('plan-clear')?.addEventListener('click', () => {
++    plannerSelection.clear();
++    clearPlanResult();
++    renderCookbook();
++  });
++
+   // ---- AI recipes from the pantry: only when the person taps the button -------------------------------
+   const generated = { state: 'idle', dishes: [], message: '', notice: '' }; // idle | loading | error | empty | ready
+   let generationToken = 0, generationAbort = null;
+@@ -4258,6 +4526,7 @@ const SLEVELS = [
+     hideGuestPrompt();
+     resetGeneratedRecipes(); // generated recipes belong to the previous account's pantry
+     resetDeductionReview();  // so does a pantry deduction preview or result
++    resetShoppingPlanner();  // and the recipe selection with its shopping plan
+     refreshSmartKitchenViews();
+     return true;
+   }
+@@ -4783,7 +5052,7 @@ const SLEVELS = [
+     }
+     return runStorageMutation(() => {
+     const list = shopping();
+-    const existing = new Set(list.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
++    const existing = new Set(list.filter(item => answersFor(item, dish)).map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
+     const keysToRestore = [];
+     let added = 0;
+     dish.ingredients.forEach(raw => {
+@@ -4827,6 +5096,7 @@ const SLEVELS = [
+     const box = byId('cookbook-list');
+     if (!box) return;
+     box.innerHTML = '';
++    updatePlannerBar();
+     const usableCount = usablePantryItems().length;
+     const note = byId('cookbook-match-note');
+     if (note) note.textContent = 'Pantry match compares ingredient names only (' + usableCount + ' usable pantry ' +
+@@ -4881,6 +5151,16 @@ const SLEVELS = [
+         actions.append(addMissing);
+       }
+       actions.append(remove);
++      const pick = document.createElement('label'); pick.className = 'plan-select';
++      const tick = document.createElement('input'); tick.type = 'checkbox'; tick.checked = plannerSelection.has(recipeKey(dish));
++      tick.setAttribute('aria-label', 'Select ' + (dish.name || 'Saved recipe') + ' for the shopping plan');
++      tick.addEventListener('change', () => {
++        if (tick.checked) plannerSelection.add(recipeKey(dish)); else plannerSelection.delete(recipeKey(dish));
++        clearPlanResult(); // the previous plan was for a different selection
++        updatePlannerBar();
++      });
++      pick.append(tick, 'Select');
++      if (recipeKey(dish)) body.append(pick);
+       body.append(title, meta, matchElement(analysis, usableCount), actions);
+       row.append(photo, body);
+       box.appendChild(row);
+@@ -4913,6 +5193,12 @@ const SLEVELS = [
+       const strong = document.createElement('b'); strong.textContent = item.name;
+       const source = document.createElement('small'); source.textContent = item.source ? 'From ' + item.source : 'Added manually';
+       name.append(strong, source);
++      if (item.check) {
++        row.classList.add('needs-check');
++        const flag = document.createElement('span'); flag.className = 'shopping-check'; flag.textContent = 'Check quantity';
++        name.append(flag);
++        if (item.note) { const note = document.createElement('small'); note.textContent = item.note; name.append(note); }
++      }
+       const amount = document.createElement('span'); amount.className = 'shopping-amount'; amount.textContent = [item.amount, item.unit].filter(Boolean).join(' ');
+       const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
+       remove.addEventListener('click', () => {
+diff --git a/tests/test_shopping_planner.py b/tests/test_shopping_planner.py
+new file mode 100644
+index 0000000..68c2172
+--- /dev/null
++++ b/tests/test_shopping_planner.py
+@@ -0,0 +1,473 @@
++"""PR10 tests: the quantity-aware shopping planner in My cookbook.
++
++Run:  python -m pytest tests/test_shopping_planner.py -q
++
++Recipes are selected and generated through the real screen. The harness is the one from the PR3
++frontend tests (local HTTP server, no AI, every off-host request blocked, mocked Supabase).
++"""
++import json
++import sys
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import test_account_isolation as iso  # noqa: E402
++import test_pantry_recipes_frontend as pf  # noqa: E402
++from test_pantry_ingredient_deduction import day, hold_storage_lock, ing, lot  # noqa: E402
++
++app = pf.app
++COOKBOOK, SHOPPING, PANTRY = (
++    'fridgechef_cookbook_v1_guest', 'fridgechef_shopping_list_v1_guest', 'fridgechef_pantry_v1_guest')
++
++
++def scoped(key, uid):
++    return key.replace('_guest', '_user_' + uid)
++
++
++def recipe(name, *ingredients):
++    return {'name': name, 'time_minutes': 10, 'servings': 2, 'saved_at': '2026-06-01T00:00:00Z',
++            'ingredients': list(ingredients), 'steps': [{'text': 'Cook.', 'timer_minutes': 0}]}
++
++
++def row(item_id, name, amount='', unit='', **changes):
++    entry = {'id': item_id, 'name': name, 'amount': amount, 'unit': unit, 'source': '', 'checked': False,
++             'added_at': '2026-06-01T00:00:00Z', 'updated_at': '2026-06-01T00:00:00Z'}
++    entry.update(changes)
++    return entry
++
++
++def put(page, key, value):
++    page.evaluate('([k, v]) => localStorage.setItem(k, v)', [key, json.dumps(value)])
++
++
++def setup(page, recipes, pantry=(), shop=(), uid=None):
++    for key, value in ((COOKBOOK, recipes), (PANTRY, pantry), (SHOPPING, shop)):
++        put(page, scoped(key, uid) if uid else key, list(value))
++    pf.open_tab(page, 'cookbook')
++
++
++def box(page, name):
++    return page.get_by_role('checkbox', name='Select %s for the shopping plan' % name, exact=True)
++
++
++def select(page, *names):
++    pf.open_tab(page, 'cookbook')
++    for name in names:
++        box(page, name).check()
++
++
++def generate(page):
++    page.click('#plan-generate')
++    page.wait_for_timeout(200)
++
++
++def plan(page, *names):
++    select(page, *names)
++    generate(page)
++
++
++def items(page, key=SHOPPING):
++    return json.loads(iso.ls(page, key) or '[]')
++
++
++def amounts(page, key=SHOPPING):
++    return [(i['name'], i['amount'], i['unit']) for i in items(page, key)]
++
++
++def part(page, name):
++    """Lines of one section of the result panel: buy, check or covered."""
++    return page.locator('#plan-result [data-plan=%s] li' % name).all_inner_texts()
++
++
++def result(page):
++    return page.inner_text('#plan-result')
++
++
++# 1
++def test_one_recipe_buys_only_what_the_pantry_lacks():
++    with app() as page:
++        setup(page, [recipe('Cake', ing('Flour', 500, 'g'), ing('Sugar', 100, 'g'))],
++              [lot('f', 'flour', 200, 'g'), lot('s', 'sugar', 500, 'g')])
++        plan(page, 'Cake')
++        assert amounts(page) == [('Flour', '300', 'g')]
++        assert page.locator('#plan-result').is_visible() and 'Shopping list updated' in result(page)
++        assert part(page, 'buy')[0].startswith('Flour: 300 g')
++        assert part(page, 'covered') == ['Sugar: 100 g needed, pantry has 500 g']
++        assert not page.errors
++
++
++# 2
++def test_recipes_sharing_an_ingredient_make_one_row():
++    with app() as page:
++        setup(page, [recipe('Cake', ing('Flour', 200, 'g')), recipe('Bread', ing('Flour', 300, 'g'))],
++              [lot('f', 'flour', 100, 'g')])
++        select(page, 'Cake', 'Bread')
++        assert '2 recipes selected' in page.inner_text('#plan-count')
++        generate(page)
++        assert amounts(page) == [('Flour', '400', 'g')]
++        assert items(page)[0]['source'] == 'Cake, Bread'
++
++
++# 3
++def test_aliases_are_combined():
++    with app() as page:
++        setup(page, [recipe('Salad', ing('Tomatoes', 200, 'g')), recipe('Sauce', ing('roșii', 300, 'g'))],
++              [lot('t', 'rosie', 100, 'g')])
++        plan(page, 'Salad', 'Sauce')
++        assert amounts(page) == [('Tomatoes', '400', 'g')]
++
++
++# 4
++def test_mass_and_volume_convert_exactly():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 1, 'kg'), ing('Milk', 1, 'l'), ing('Rice', '0.1', 'kg')),
++                     recipe('B', ing('Flour', 500, 'g'), ing('Milk', 250, 'ml'), ing('Rice', 200, 'g'))],
++              [lot('f', 'flour', 250, 'g'), lot('m', 'milk', 500, 'ml')])
++        plan(page, 'A', 'B')
++        assert amounts(page) == [('Flour', '1.25', 'kg'), ('Milk', '0.75', 'l'), ('Rice', '0.3', 'kg')]
++
++
++# 5
++def test_pieces_and_items_are_the_same_unit():
++    with app() as page:
++        setup(page, [recipe('A', ing('Eggs', 4, 'pcs')), recipe('B', ing('ouă', 2, 'item'))],
++              [lot('e', 'egg', 1, 'item')])
++        plan(page, 'A', 'B')
++        assert amounts(page) == [('Eggs', '5', 'pcs')]
++
++
++# 6
++def test_unsupported_units_are_never_guessed_and_stay_visible():
++    with app() as page:
++        setup(page, [recipe('A', ing('Pasta', 200, 'g'), ing('Milk', 1, 'cup'), ing('Oil', 1, 'tbsp')),
++                     recipe('B', ing('Milk', 1, 'cup'), ing('Garlic', 2, 'cloves'))],
++              [lot('p', 'pasta', 2, 'pack'), lot('m', 'milk', 1, 'l'), lot('o', 'oil', 100, 'tsp')])
++        plan(page, 'A', 'B')
++        assert amounts(page) == [('Pasta', '200', 'g'), ('Oil', '1', 'tbsp'), ('Milk', '1 cup + 1 cup', ''),
++                                 ('Garlic', '2', 'cloves')]
++        assert all(i['check'] for i in items(page))
++        assert part(page, 'covered') == [] and len(part(page, 'check')) == 4
++        assert '2 pack' in result(page) and '100 tsp' in result(page)
++        page.click('#plan-result-view')
++        assert page.locator('#shopping-list').get_by_text('Check quantity').count() == 4
++
++
++# 7
++def test_expired_deleted_and_invalid_pantry_records_are_ignored():
++    with app() as page:
++        bad = [lot('x', 'milk', 1000, 'ml', expiresAt=day(-1)), lot('d', 'milk', 1000, 'ml', deletedAt='2026-01-01T00:00:00Z'),
++               lot('z', 'milk', 0, 'ml'), lot('n', 'milk', -5, 'ml'), lot('s', 'milk', 'lots', 'ml'),
++               lot('', 'milk', 1000, 'ml'), lot('same', 'milk', 1000, 'ml'), lot('same', 'milk', 1000, 'ml')]
++        setup(page, [recipe('A', ing('Milk', 300, 'ml'))], bad)
++        plan(page, 'A')
++        assert amounts(page) == [('Milk', '300', 'ml')]
++
++
++# 8
++def test_every_usable_lot_counts():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 300, 'g'))],
++              [lot('a', 'flour', 100, 'g', expiresAt=day(0)), lot('b', 'faina', 0.1, 'kg'), lot('c', 'flour', 100, 'g')])
++        plan(page, 'A')
++        assert items(page) == [] and 'Nothing to add' in result(page)
++        assert part(page, 'covered') == ['Flour: 300 g needed, pantry has 300 g']
++
++
++# 9
++def test_invalid_recipe_quantities_are_kept_for_a_manual_check():
++    with app() as page:
++        setup(page, [recipe('A', ing('Salt', 'to taste', ''), ing('Flour', 0, 'g'), ing('Sugar', -1, 'g'),
++                            ing('Butter', '1/2', 'kg'), 'Basil')],
++              [lot(n, n, 1000, 'g') for n in ('salt', 'flour', 'sugar', 'butter', 'basil')])
++        plan(page, 'A')
++        assert amounts(page) == [('Salt', 'to taste', ''), ('Flour', '0', 'g'), ('Sugar', '-1', 'g'),
++                                 ('Butter', '1/2', 'kg'), ('Basil', '', '')]
++        assert all(i['check'] for i in items(page)) and part(page, 'covered') == []
++
++
++# 10
++def test_existing_entries_are_never_changed():
++    with app() as page:
++        existing = [row('m', 'olive oil'), row('c', 'Flour', '300', 'g', checked=True, note_from_user='keep'),
++                    row('u', 'sugar', '0.1', 'kg', source='A'), row('q', 'flour'), row('s', 'Salt', 'to taste', '', source='A')]
++        setup(page, [recipe('A', ing('Flour', 300, 'g'), ing('Sugar', 250, 'g'), ing('Salt', 'to taste', ''))],
++              shop=existing)
++        plan(page, 'A')
++        after = items(page)
++        assert after[:5] == existing
++        assert [(i['name'], i['amount'], i['unit']) for i in after[5:]] == [('Flour', '300', 'g'), ('Sugar', '150', 'g')]
++        text = result(page)
++        assert 'ticked' in text and 'no comparable amount' in text
++
++
++def test_a_list_amount_that_already_covers_the_need_is_not_duplicated():
++    with app() as page:
++        existing = [row('u', 'Sugar', '1', 'kg', source='A')]
++        setup(page, [recipe('A', ing('Sugar', 250, 'g'))], shop=existing)
++        plan(page, 'A')
++        assert items(page) == existing and 'already on your list' in result(page)
++
++
++# 11
++def test_generating_never_writes_the_pantry():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 500, 'g'), ing('Milk', 1, 'l'))],
++              [lot('f', 'flour', 1000, 'g'), lot('m', 'milk', 200, 'ml')])
++        before = iso.ls(page, PANTRY)
++        page.evaluate("""() => { window.__writes = 0; const real = Storage.prototype.setItem;
++            Storage.prototype.setItem = function (k, v) { if (k.indexOf('pantry') > -1) window.__writes++;
++                return real.call(this, k, v); }; }""")
++        plan(page, 'A')
++        assert amounts(page) == [('Milk', '0.8', 'l')]
++        assert iso.ls(page, PANTRY) == before and page.evaluate('window.__writes') == 0
++
++
++# 12
++def two_accounts(page):
++    for uid, quantity in ((iso.A, 100), (iso.B, 900)):
++        setup(page, [recipe('Cake', ing('Flour', 500, 'g'))], [lot('f-' + uid[0], 'flour', quantity, 'g')], uid=uid)
++    setup(page, [recipe('Cake', ing('Flour', 500, 'g'))])
++    iso.session(page, iso.A)
++
++
++def test_accounts_and_guest_are_isolated():
++    with app() as page:
++        two_accounts(page)
++        plan(page, 'Cake')
++        iso.settle(page)
++        assert amounts(page, scoped(SHOPPING, iso.A)) == [('Flour', '400', 'g')]
++        assert [i['amount'] for i in page.evaluate('window.__cloud.rows')[iso.A]['shopping_list']] == ['400']
++        iso.session(page, iso.B)
++        assert not page.locator('#plan-result').is_visible() and page.inner_text('#plan-result') == ''
++        assert not box(page, 'Cake').is_checked() and page.locator('#plan-generate').is_disabled()
++        assert items(page, scoped(SHOPPING, iso.B)) == [] and items(page) == []
++
++
++def test_switching_account_while_waiting_to_write_changes_nothing():
++    for destinations in ([iso.B], [iso.B, iso.A]):
++        with app() as page:
++            two_accounts(page)
++            select(page, 'Cake')
++            hold_storage_lock(page)
++            page.click('#plan-generate')
++            for uid in destinations:
++                page.evaluate("""uid => { window.FC.S.user = { id: uid };
++                    window.dispatchEvent(new CustomEvent('fc:session', { detail: { user: { id: uid } } })); }""", uid)
++            page.evaluate('window.__release()')
++            iso.settle(page)
++            assert items(page, scoped(SHOPPING, iso.A)) == [] and items(page, scoped(SHOPPING, iso.B)) == []
++
++
++# 13
++def test_empty_selection_and_clear():
++    with app() as page:
++        setup(page, [])
++        assert not page.locator('#plan-bar').is_visible()
++        setup(page, [recipe('A', ing('Flour', 1, 'g')), recipe('B', ing('Milk', 1, 'ml'))])
++        assert page.locator('#plan-generate').is_disabled() and page.locator('#plan-clear').is_disabled()
++        assert 'Select recipes' in page.inner_text('#plan-count')
++        page.evaluate("document.getElementById('plan-generate').click()")
++        assert items(page) == []
++        select(page, 'A', 'B')
++        page.click('#plan-clear')
++        assert not box(page, 'A').is_checked() and not box(page, 'B').is_checked()
++        assert page.locator('#plan-generate').is_disabled()
++
++
++def test_recipes_without_ingredients_are_reported():
++    with app() as page:
++        setup(page, [recipe('Mystery')])
++        plan(page, 'Mystery')
++        assert items(page) == [] and 'No ingredient list: Mystery' in result(page)
++
++
++def test_selection_survives_search_and_forgets_removed_recipes():
++    with app() as page:
++        setup(page, [recipe('Cake', ing('Flour', 1, 'g')), recipe('Soup', ing('Salt', 1, 'g'))])
++        select(page, 'Cake', 'Soup')
++        page.fill('#cookbook-search', 'soup')
++        assert '2 recipes selected' in page.inner_text('#plan-count')
++        page.fill('#cookbook-search', '')
++        assert box(page, 'Cake').is_checked()
++        page.locator('.smart-recipe', has_text='Cake').get_by_role('button', name='Remove').click()
++        page.wait_for_timeout(150)
++        assert '1 recipe selected' in page.inner_text('#plan-count')
++
++
++# 14
++def test_shared_pantry_stock_is_counted_once():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 150, 'g'), ing('Flour', 10, 'g')), recipe('B', ing('flour', 150, 'g'))],
++              [lot('f', 'flour', 200, 'g')])
++        plan(page, 'A', 'B')
++        assert amounts(page) == [('Flour', '110', 'g')]
++
++
++def test_generating_again_does_not_double_and_a_bigger_selection_tops_up():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 100, 'g'), ing('Milk', 1, 'cup')),
++                     recipe('B', ing('Flour', 200, 'g'), ing('Milk', 2, 'cup'))])
++        plan(page, 'A')
++        first = items(page)
++        generate(page)
++        assert items(page) == first and 'Nothing to add' in result(page)
++        plan(page, 'B')
++        after = items(page)
++        assert [i['id'] for i in after] == [i['id'] for i in first]
++        assert [(i['amount'], i['unit']) for i in after] == [('300', 'g'), ('1 cup + 2 cup', '')]
++        assert 'raised from 100 g' in result(page)
++        assert after[0]['updated_at'] > first[0]['updated_at']
++        generate(page)
++        assert items(page) == after
++
++
++def test_a_ticked_planner_row_stays_ticked_and_untouched():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 100, 'g'))])
++        plan(page, 'A')
++        page.click('[data-smart-tab=shopping]')
++        page.check('#shopping-list input[type=checkbox]')
++        page.wait_for_timeout(150)
++        ticked = items(page)[0]
++        plan(page, 'A')
++        assert items(page)[0] == ticked and len(items(page)) == 2 and items(page)[1]['checked'] is False
++
++
++def test_cloud_sync_keeps_ticked_twins_tops_up_in_place_and_honours_removal():
++    with app() as page:
++        ticked = row('c', 'Flour', '100', 'g', checked=True)
++        setup(page, [recipe('A', ing('Flour', 100, 'g')), recipe('B', ing('Flour', 50, 'g'))], shop=[ticked], uid=iso.A)
++        iso.session(page, iso.A)
++        key = scoped(SHOPPING, iso.A)
++
++        def cloud():
++            iso.settle(page)
++            return sorted((i['amount'], i['checked']) for i in page.evaluate('window.__cloud.rows')[iso.A]['shopping_list'])
++
++        plan(page, 'A')                                  # same name, amount and unit as the ticked row
++        assert cloud() == [('100', False), ('100', True)]
++        plan(page, 'B')
++        assert cloud() == [('100', True), ('150', False)]
++        assert len(items(page, key)) == 2
++        page.click('[data-smart-tab=shopping]')
++        page.locator('.shopping-item:not(.done) .shopping-remove').click()
++        assert cloud() == [('100', True)]
++        assert [i['id'] for i in items(page, key)] == ['c']
++
++
++def test_pantry_and_cookbook_are_read_at_generation_time():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 500, 'g'))], [lot('f', 'flour', 500, 'g')])
++        select(page, 'A')
++        put(page, PANTRY, [lot('f', 'flour', 100, 'g')])
++        generate(page)
++        assert amounts(page) == [('Flour', '400', 'g')]
++
++
++def test_two_tabs_generating_together_add_one_row():
++    with iso.two_tabs() as (first, second):
++        setup(first, [recipe('A', ing('Flour', 100, 'g'))])
++        for page in (first, second):
++            select(page, 'A')
++        hold_storage_lock(first)
++        first.click('#plan-generate')
++        second.click('#plan-generate')
++        first.evaluate('window.__release()')
++        second.wait_for_timeout(500)
++        assert amounts(first) == [('Flour', '100', 'g')]
++
++
++def test_a_failed_write_reports_failure():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 100, 'g'))])
++        select(page, 'A')
++        page.evaluate("""() => { const real = Storage.prototype.setItem;
++            Storage.prototype.setItem = function (k, v) { if (k.indexOf('shopping') > -1) throw new Error('quota');
++                return real.call(this, k, v); }; }""")
++        generate(page)
++        assert items(page) == [] and 'Nothing was added' in result(page)
++        assert 'Shopping list updated' not in result(page) and page.locator('#plan-generate').is_enabled()
++
++
++def test_recipe_text_is_never_treated_as_html():
++    with app() as page:
++        evil = '<img src=x onerror="window.__pwned=1">'
++        setup(page, [recipe(evil, ing(evil, evil, evil))])
++        plan(page, evil)
++        page.click('#plan-result-view')
++        assert page.evaluate('window.__pwned') is None and page.locator('#shopping-list img, #plan-result img').count() == 0
++
++
++def test_keyboard_can_select_and_generate():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 100, 'g'))])
++        box(page, 'A').focus()
++        page.keyboard.press('Space')
++        page.focus('#plan-generate')
++        page.keyboard.press('Enter')
++        page.wait_for_timeout(200)
++        assert amounts(page) == [('Flour', '100', 'g')]
++        assert page.evaluate('document.activeElement.id') == 'plan-result'
++
++
++def test_planner_fits_small_screens_and_stays_above_the_tab_bar():
++    with app() as page:
++        long = 'extraordinarily long wholemeal stoneground flour name'
++        setup(page, [recipe(long + str(n), ing(long, 1, 'cup'), ing('Milk', 'a generous splash to finish', ''))
++                     for n in range(8)])
++        for width in (320, 390, 1100):
++            page.set_viewport_size({'width': width, 'height': 700})
++            page.evaluate('window.scrollTo(0, 0)')
++            select(page, long + '0', long + '1')
++            assert page.evaluate("""() => { const b = document.getElementById('plan-generate'), r = b.getBoundingClientRect();
++                return r.top >= 0 && r.bottom <= innerHeight
++                    && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }"""), width
++            generate(page)
++            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), width
++            page.click('#plan-result-view')
++            assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), width
++
++
++def test_amounts_listed_by_hand_or_for_other_recipes_are_never_subtracted():
++    with app() as page:
++        existing = [row('h', 'Flour', '500', 'g'), row('o', 'flour', '1', 'kg', source='Some other dish'), row('s', 'salt')]
++        setup(page, [recipe('A', ing('Flour', 300, 'g'), 'Salt')], shop=existing)
++        plan(page, 'A')
++        assert items(page)[:3] == existing and amounts(page)[3:] == [('Flour', '300', 'g')]
++        assert 'added separately' in result(page) and 'Salt' in part(page, 'check')[0]
++
++
++def test_recipes_planned_one_at_a_time_add_up_and_share_the_pantry_once():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 500, 'g')), recipe('B', ing('Flour', 300, 'g'))],
++              [lot('f', 'flour', 200, 'g')])
++        plan(page, 'A')
++        assert amounts(page) == [('Flour', '300', 'g')]
++        page.click('#plan-clear')
++        plan(page, 'B')
++        assert amounts(page) == [('Flour', '600', 'g')]
++        assert items(page)[0]['source'] == 'A, B'
++        page.click('#plan-clear')
++        plan(page, 'A')
++        assert amounts(page) == [('Flour', '600', 'g')]
++
++
++def test_a_planned_amount_is_never_lowered():
++    with app() as page:
++        setup(page, [recipe('A', ing('Flour', 500, 'g'))])
++        plan(page, 'A')
++        put(page, PANTRY, [lot('f', 'flour', 400, 'g')])
++        generate(page)
++        assert amounts(page) == [('Flour', '500', 'g')]
++
++
++def test_recipe_card_buttons_do_not_mistake_another_recipes_planned_row_for_their_own():
++    for button in ('Add ingredients', 'Add missing'):
++        with app() as page:
++            setup(page, [recipe('A', ing('Flour', 300, 'g')), recipe('B', ing('Flour', 300, 'g'))],
++                  [lot('x', 'salt', 1, 'item')])
++            plan(page, 'A')
++            for name in ('A', 'B'):
++                page.locator('.smart-recipe').filter(has=page.get_by_role('heading', name=name, exact=True)) \
++                    .get_by_role('button', name=button, exact=True).click()
++                page.wait_for_timeout(150)
++            assert [(i['amount'], i['source']) for i in items(page)] == [('300', 'A'), ('300', 'B')], button
+-- 
+2.43.0
+
