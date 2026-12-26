@@ -565,6 +565,22 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .shopping-item.done .shopping-name{text-decoration:line-through;color:var(--muted)}
 .shopping-remove{border:0;background:none;color:var(--muted);font-size:1.15rem;padding:7px;cursor:pointer;border-radius:8px}
 .shopping-remove:hover{background:var(--bg1);color:#c0182f}
+
+/* Shopping planner */
+.plan-select{display:inline-flex;align-items:center;gap:8px;min-height:32px;margin-bottom:4px;font-weight:700;font-size:.85rem;cursor:pointer}
+.plan-select input{width:20px;height:20px;accent-color:var(--accent)}
+.plan-bar{position:sticky;bottom:12px;z-index:15;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:16px 0;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}
+.plan-bar[hidden],.plan-result[hidden]{display:none}
+.plan-count{flex:1 1 200px;min-width:0;font-weight:800;font-size:.9rem}
+.plan-bar .btn{flex:1 1 auto;padding:10px 8px;font-size:.8rem}
+@media(min-width:701px){.plan-bar .btn{flex:0 0 auto;padding:10px 14px}}
+.plan-bar .btn[disabled]{opacity:.55;cursor:default;transform:none}
+.plan-result h4{margin:14px 0 4px}
+.plan-result ul{padding-left:20px}
+.plan-result li,.plan-result p{margin:5px 0;overflow-wrap:anywhere}
+.shopping-item .shopping-check{display:block;margin-top:3px;font-size:.74rem;font-weight:800;color:var(--accent-dark)}
+.shopping-item.needs-check .shopping-amount{white-space:normal;max-width:38%;overflow-wrap:anywhere;text-align:right}
+@media(max-width:700px){.plan-bar{bottom:calc(86px + env(safe-area-inset-bottom))}}
 .smart-safety-note{font-size:.78rem;color:var(--muted);line-height:1.5;margin-top:16px}
 .smart-finish-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .smart-finish-actions .btn{flex:1 1 190px}
@@ -767,7 +783,14 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
       <div class='smart-toolbar'><div><h3>Saved recipes</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Keep the dishes you want to make again. Synced across devices when you are signed in. Guests keep a local copy.</p></div><input class='smart-search' id='cookbook-search' type='search' placeholder='Search your cookbook' aria-label='Search saved recipes'></div>
       <p class='smart-safety-note cookbook-match-note' id='cookbook-match-note'></p>
       <p class='smart-action-status' id='cookbook-status' role='status' aria-live='polite'></p>
+      <p class='smart-safety-note' id='plan-hint' hidden>The shopping planner does check quantities. Tick everything you will cook together, so pantry stock is counted once. Amounts you typed yourself are not subtracted.</p>
       <div id='cookbook-list'></div>
+      <div class='plan-bar' id='plan-bar' role='group' aria-label='Shopping planner' hidden>
+        <p class='plan-count' id='plan-count' role='status' aria-live='polite'></p>
+        <button class='btn secondary' id='plan-clear' type='button'>Clear selection</button>
+        <button class='btn' id='plan-generate' type='button'>&#128722; Generate shopping list</button>
+      </div>
+      <div class='panel plan-result' id='plan-result' role='region' aria-label='Shopping plan' tabindex='-1' hidden></div>
     </section>
     <section id='smart-shopping-panel' hidden>
       <div class='smart-toolbar'><div><h3>Your shopping list</h3><p class='muted' style='font-size:.85rem;margin-top:4px'>Tick items as you put them in your basket. Synced across devices when you are signed in.</p></div><button class='btn secondary small' id='clear-shopping-done' type='button'>Clear checked</button></div>
@@ -3432,6 +3455,10 @@ const SLEVELS = [
   let cookingScope = storageScope; // the account that opened it
   let deductedSession = -1;        // the one session already deducted, if any
   let deductionReview = null;      // the open preview, or null
+  // Shopping planner state, also cleared by switchStorageScope().
+  const plannerSelection = new Set(); // recipe keys ticked in My cookbook
+  let plannerEpoch = 0;               // grows on every account switch
+  let plannerBusy = false;
 
   const readArray = key => {
     try {
@@ -3537,6 +3564,8 @@ const SLEVELS = [
   }
 
   function shoppingItemKey(item) {
+    // Planner rows can grow later and can look exactly like a ticked row, so they sync by their own id.
+    if (item.planned && item.id) return 'planned|' + item.id;
     return [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|');
   }
 
@@ -3750,6 +3779,9 @@ const SLEVELS = [
     return box;
   }
 
+  // A planner row made for other recipes says nothing about whether this recipe's amount is on the list.
+  const answersFor = (item, dish) => !item.planned || (item.recipes || []).some(name => normalize(name) === recipeKey(dish));
+
   // Adds ONLY the ingredients the pantry matcher reports as missing. Skips anything already on the list,
   // and restores an entry that was deleted earlier (its deletion marker is cleared), like addIngredients().
   function addMissingIngredients(dish, notify) {
@@ -3762,8 +3794,9 @@ const SLEVELS = [
       const analysis = matchRecipeToPantry(dish);        // read inside the mutation: always the current pantry
       if (!analysis.missing.length) { say('You already have every ingredient in your pantry. Nothing was added.'); return true; }
       const list = shopping();
-      const waiting = new Set(list.filter(item => item && !item.checked).map(item => canonicalIngredient(item.name)));
-      const known = new Set(list.map(item => shoppingItemKey(item || {})));
+      const mine = list.filter(item => item && answersFor(item, dish));
+      const waiting = new Set(mine.filter(item => !item.checked).map(item => canonicalIngredient(item.name)));
+      const known = new Set(mine.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
       const restore = [];
       let added = 0;
       analysis.missing.forEach(ing => {
@@ -3820,12 +3853,16 @@ const SLEVELS = [
   const stableText = value => JSON.stringify(value, (key, part) => part && typeof part === 'object' && !Array.isArray(part)
     ? Object.fromEntries(Object.keys(part).sort().map(name => [name, part[name]])) : part);
 
-  // Pure: reads the recipe and the pantry records it is given, changes neither.
-  function buildDeductionPlan(dish, items) {
+  // Records whose quantity can be relied on: not deleted or expired, positive, and with an id of their own.
+  function countableStock(items) {
     const idCount = new Map();
     items.forEach(item => { if (item && item.id) idCount.set(String(item.id), (idCount.get(String(item.id)) || 0) + 1); });
-    // A record can only be updated safely if its id identifies it alone.
-    const stock = usablePantryItems(items).filter(item => item.id && idCount.get(String(item.id)) === 1 && positiveNumber(item.quantity));
+    return usablePantryItems(items).filter(item => item.id && idCount.get(String(item.id)) === 1 && positiveNumber(item.quantity));
+  }
+
+  // Pure: reads the recipe and the pantry records it is given, changes neither.
+  function buildDeductionPlan(dish, items) {
+    const stock = countableStock(items);
 
     // One row per ingredient and unit family, so an ingredient listed twice cannot use the same stock twice.
     const grouped = new Map();
@@ -4053,6 +4090,237 @@ const SLEVELS = [
   };
   byId('review-deductions')?.addEventListener('click', openDeductionReview);
 
+  // ---- Shopping planner: several saved recipes -> one list of what the pantry does not cover ------------
+  // Uses the deduction rules above for units and stock. It only ever writes the shopping list.
+  const ingredientKey = name => canonicalIngredient(name) || '~' + normalize(name);
+  const plainAmount = (steps, size) => (steps / (size * DEDUCT_SCALE)).toFixed(9).replace(/\.?0+$/, '');
+  const writtenAmount = line => [line.amount, line.unit].filter(Boolean).join(' ') || 'amount not given';
+  const stockText = items => items.map(item => item.quantity + ' ' + (item.unit || '(no unit)')).join(', ');
+  const stockOf = (entry, family) => deductUnit(entry.unit)?.[0] === family
+    ? scaled(entry.quantity ?? entry.amount, deductUnit(entry.unit)[1]) : 0;
+
+  // Pure: returns a new shopping list and what to tell the person. Rows made by hand or from a recipe card are
+  // never edited. The planner's own unticked rows remember which recipe needs what, so that planning again
+  // does not double an amount, and planning another recipe adds to it. An amount is never lowered.
+  function buildShoppingPlan(recipes, pantryItems, current) {
+    const stock = countableStock(pantryItems);
+    const wanted = new Map(), unclear = new Map(), noList = [], selected = new Set();
+    recipes.forEach(dish => {
+      const recipe = String(dish.name);
+      selected.add(normalize(recipe));
+      const ingredients = recipeIngredientList(dish);
+      if (!ingredients.length) noList.push(recipe);
+      ingredients.forEach(ing => {
+        const key = ingredientKey(ing.name), unit = deductUnit(ing.unit);
+        const exact = unit && scaled(ing.amount, unit[1]);
+        const map = exact ? wanted : unclear, id = exact ? key + '|' + unit[0] : key;
+        const group = map.get(id) || { key, name: ing.name, lines: [], family: exact ? unit[0] : '',
+          unit: exact ? ing.unit.toLowerCase() : '', size: exact ? unit[1] : 1 };
+        group.lines.push({ recipe, amount: String(ing.amount), unit: ing.unit });
+        map.set(id, group);
+      });
+    });
+
+    const list = current.slice(), buy = [], check = [], covered = [];
+    let changes = 0, dirty = false;
+    const now = Date.now();
+    const openRows = key => current.filter(item => item && item.name && !item.checked && ingredientKey(item.name) === key);
+    const planned = (item, kind) => item.planned && item.kind === kind && Array.isArray(item.needs);
+    // What the open planner rows remember for other recipes, plus the selected recipes' lines as they are now.
+    const combine = (own, fresh) => {
+      const seen = new Set(selected), kept = [];
+      own.forEach(row => {
+        const taken = row.needs.filter(line => !seen.has(normalize(line.recipe)));
+        kept.push(...taken);
+        taken.forEach(line => seen.add(normalize(line.recipe)));
+      });
+      return [...kept, ...fresh];
+    };
+    const sameLines = (a, b) => a.map(stableText).sort().join() === b.map(stableText).sort().join();
+    const about = needs => {
+      const names = [...new Set(needs.map(line => line.recipe))];
+      return { needs, recipes: names, source: names.join(', ') };
+    };
+    const addRow = fields => {
+      const stamp = new Date(now).toISOString();
+      list.push({ id: crypto.randomUUID ? crypto.randomUUID() : String(now) + Math.random().toString(16).slice(2),
+        planned: true, checked: false, added_at: stamp, updated_at: stamp, ...fields });
+      dirty = true;
+    };
+    const changeRow = (row, fields) => {
+      const stamp = new Date(Math.max(now, (Date.parse(row.updated_at || '') || 0) + 1)).toISOString();
+      list[list.indexOf(row)] = { ...row, ...fields, updated_at: stamp };
+      dirty = true;
+    };
+
+    wanted.forEach(group => {
+      const open = openRows(group.key);
+      const own = open.filter(item => planned(item, 'amount') && stockOf(item, group.family));
+      const needs = combine(own, group.lines);
+      const total = needs.reduce((sum, line) => sum + stockOf(line, group.family), 0);
+      const same = stock.filter(item => ingredientKey(item.name) === group.key);
+      const have = same.reduce((sum, item) => sum + stockOf(item, group.family), 0);
+      const uncounted = same.filter(item => !stockOf(item, group.family));
+      const short = Math.max(0, total - have);
+      const show = steps => amountText(steps, group.size, group.unit);
+
+      // A row added from a recipe card counts only towards that recipe. Anything else is left out of the sum.
+      const names = new Set(needs.map(line => normalize(line.recipe)));
+      const byHand = open.filter(item => !item.planned);
+      const counted = byHand.filter(item => names.has(normalize(item.source)) && stockOf(item, group.family));
+      const separate = byHand.filter(item => !counted.includes(item));
+      const sum = rows => rows.reduce((steps, item) => steps + stockOf(item, group.family), 0);
+      const extra = Math.max(0, short - sum(counted) - sum(own));
+
+      const note = uncounted.length ? 'Pantry also has ' + stockText(uncounted) + ', which was not counted' : '';
+      const notes = note ? [note] : [];
+      if (sum(separate)) notes.push('your list also has ' + show(sum(separate)) + ' added separately, check you are not buying twice');
+      if (separate.some(item => !stockOf(item, group.family))) notes.push('your list also has this with no comparable amount');
+      if (current.some(item => item && item.checked && ingredientKey(item.name) === group.key)) notes.push('a ticked entry was not counted');
+      const say = (bucket, text) => bucket.push(group.name + ': ' + text + (notes.length ? ' (' + notes.join('; ') + ')' : ''));
+
+      const fields = { ...about(needs), check: !!note, note };
+      const target = own[0];
+      let raised = '';
+      if (target) {
+        const size = deductUnit(target.unit)[1], before = scaled(target.amount, size);
+        if (extra) {
+          changeRow(target, { ...fields, amount: plainAmount(before + extra, size) });
+          raised = 'raised from ' + amountText(before, size, target.unit) + ' to ' + amountText(before + extra, size, target.unit);
+        } else if (!sameLines(target.needs, needs)) changeRow(target, fields);
+      } else if (extra) {
+        addRow({ name: group.name, amount: plainAmount(extra, group.size), unit: group.unit, kind: 'amount', ...fields });
+      }
+      if (!short) { say(covered, show(total) + ' needed, pantry has ' + show(have)); return; }
+      if (extra) changes++;
+      say(note ? check : buy, !extra ? show(short) + ' to buy, already on your list' : raised || show(extra) + ' added');
+    });
+
+    // Amounts that cannot be calculated are never treated as covered: they are listed as written.
+    unclear.forEach(group => {
+      const open = openRows(group.key);
+      const own = open.filter(item => planned(item, 'text'));
+      // The same line already added from that recipe's card (or a bare name for a bare name) is enough.
+      const others = open.filter(item => !item.planned).map(item => ({ item,
+        text: writtenAmount({ amount: String(item.amount ?? ''), unit: String(item.unit || '').trim() }).toLowerCase() }));
+      const fresh = group.lines.filter(line => {
+        const found = others.findIndex(other => other.text === writtenAmount(line).toLowerCase() &&
+          (!line.amount || normalize(other.item.source) === normalize(line.recipe)));
+        if (found < 0) return true;
+        others.splice(found, 1);
+        return false;
+      });
+      const needs = combine(own, fresh);
+      const held = stock.filter(item => ingredientKey(item.name) === group.key);
+      const note = held.length ? 'Pantry has ' + stockText(held) + '; check whether that is enough' : '';
+      const say = status => check.push(group.name + ': ' + group.lines.map(writtenAmount).join(' + ') + ', ' + status +
+        (note ? ' (' + note + ')' : ''));
+      const target = own[0];
+      if (!needs.length || (target && sameLines(target.needs, needs))) { say('already on your list'); return; }
+
+      changes++;
+      const written = needs.length === 1 ? { amount: needs[0].amount, unit: needs[0].unit }
+        : { amount: needs.map(writtenAmount).join(' + '), unit: '' };
+      const fields = { ...written, ...about(needs), check: true, note };
+      if (target) { changeRow(target, fields); say('updated on your list'); return; }
+      addRow({ name: group.name, kind: 'text', ...fields });
+      say('added for you to check');
+    });
+
+    return { list, buy, check, covered, noList, changes, dirty };
+  }
+
+  function clearPlanResult() {
+    const panel = byId('plan-result');
+    if (panel) { panel.textContent = ''; panel.hidden = true; }
+  }
+
+  function resetShoppingPlanner() {
+    plannerSelection.clear();
+    plannerEpoch++;
+    clearPlanResult();
+  }
+
+  function updatePlannerBar() {
+    const bar = byId('plan-bar');
+    if (!bar) return;
+    const saved = cookbook(), keys = new Set(saved.map(recipeKey));
+    plannerSelection.forEach(key => { if (!keys.has(key)) plannerSelection.delete(key); });
+    const count = plannerSelection.size;
+    bar.hidden = byId('plan-hint').hidden = !saved.length;
+    byId('plan-count').textContent = count
+      ? count + (count === 1 ? ' recipe' : ' recipes') + ' selected' : 'Select recipes to plan your shopping';
+    byId('plan-generate').disabled = !count || plannerBusy;
+    byId('plan-clear').disabled = !count;
+  }
+
+  function planPanel(title, message) {
+    const panel = byId('plan-result');
+    panel.textContent = '';
+    panel.hidden = false;
+    panel.append(element('h3', '', title), element('p', '', message));
+    return panel;
+  }
+
+  function showPlanResult(plan, recipeCount) {
+    const planned = plan.buy.length + plan.check.length + plan.covered.length;
+    const from = recipeCount + (recipeCount === 1 ? ' recipe' : ' recipes');
+    const panel = plan.changes
+      ? planPanel('Shopping list updated', plan.changes + (plan.changes === 1 ? ' row' : ' rows') +
+          ' added or updated from ' + from + '. Your pantry was not changed.')
+      : planPanel('Nothing to add', planned
+          ? 'Your pantry and shopping list already account for these ingredients. Your pantry was not changed.'
+          : 'There are no ingredients to plan in this selection.');
+    [['buy', 'To buy'], ['check', 'Check quantity'], ['covered', 'Covered by your pantry']].forEach(([name, title]) => {
+      if (!plan[name].length) return;
+      const section = element('div'), lines = element('ul');
+      section.dataset.plan = name;
+      plan[name].forEach(text => lines.appendChild(element('li', '', text)));
+      section.append(element('h4', '', title), lines);
+      panel.appendChild(section);
+    });
+    if (plan.noList.length) panel.appendChild(element('p', 'muted', 'No ingredient list: ' + plan.noList.join(', ')));
+    const actions = element('div', 'smart-recipe-actions');
+    const view = element('button', 'btn', 'View shopping list'), close = element('button', 'btn secondary', 'Close');
+    view.type = close.type = 'button';
+    view.id = 'plan-result-view';
+    view.addEventListener('click', () => { setSmartTab('shopping'); document.querySelector('[data-smart-tab="shopping"]')?.focus(); });
+    close.addEventListener('click', () => { clearPlanResult(); byId('plan-generate').focus(); });
+    actions.append(view, close);
+    panel.appendChild(actions);
+  }
+
+  function generateShoppingPlan(event) {
+    if (plannerBusy || !plannerSelection.size || (event && event.detail > 1)) return;
+    const keys = new Set(plannerSelection), epoch = plannerEpoch;
+    plannerBusy = true;
+    updatePlannerBar();
+    runStorageMutation(() => {
+      if (epoch !== plannerEpoch) return false; // switched accounts while waiting for the lock
+      const recipes = cookbook().filter(dish => keys.has(recipeKey(dish))); // everything is read inside the lock
+      if (!recipes.length) return false;
+      const plan = buildShoppingPlan(recipes, pantry(), shopping());
+      const saved = !plan.dirty || writeArray(storageKey('shopping'), plan.list);
+      if (saved) {
+        renderShopping();
+        updateCounts();
+        showPlanResult(plan, recipes.length);
+      } else {
+        planPanel('Could not save your list', 'Nothing was added. Free some browser storage and try again.');
+      }
+      byId('plan-result').focus({ preventScroll: true });
+      byId('plan-result').scrollIntoView({ block: 'nearest' });
+      return saved;
+    }).then(() => { plannerBusy = false; updatePlannerBar(); });
+  }
+
+  byId('plan-generate')?.addEventListener('click', generateShoppingPlan);
+  byId('plan-clear')?.addEventListener('click', () => {
+    plannerSelection.clear();
+    clearPlanResult();
+    renderCookbook();
+  });
+
   // ---- AI recipes from the pantry: only when the person taps the button -------------------------------
   const generated = { state: 'idle', dishes: [], message: '', notice: '' }; // idle | loading | error | empty | ready
   let generationToken = 0, generationAbort = null;
@@ -4258,6 +4526,7 @@ const SLEVELS = [
     hideGuestPrompt();
     resetGeneratedRecipes(); // generated recipes belong to the previous account's pantry
     resetDeductionReview();  // so does a pantry deduction preview or result
+    resetShoppingPlanner();  // and the recipe selection with its shopping plan
     refreshSmartKitchenViews();
     return true;
   }
@@ -4783,7 +5052,7 @@ const SLEVELS = [
     }
     return runStorageMutation(() => {
     const list = shopping();
-    const existing = new Set(list.map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
+    const existing = new Set(list.filter(item => answersFor(item, dish)).map(item => [normalize(item.name), String(item.amount ?? ''), normalize(item.unit)].join('|')));
     const keysToRestore = [];
     let added = 0;
     dish.ingredients.forEach(raw => {
@@ -4827,6 +5096,7 @@ const SLEVELS = [
     const box = byId('cookbook-list');
     if (!box) return;
     box.innerHTML = '';
+    updatePlannerBar();
     const usableCount = usablePantryItems().length;
     const note = byId('cookbook-match-note');
     if (note) note.textContent = 'Pantry match compares ingredient names only (' + usableCount + ' usable pantry ' +
@@ -4881,6 +5151,16 @@ const SLEVELS = [
         actions.append(addMissing);
       }
       actions.append(remove);
+      const pick = document.createElement('label'); pick.className = 'plan-select';
+      const tick = document.createElement('input'); tick.type = 'checkbox'; tick.checked = plannerSelection.has(recipeKey(dish));
+      tick.setAttribute('aria-label', 'Select ' + (dish.name || 'Saved recipe') + ' for the shopping plan');
+      tick.addEventListener('change', () => {
+        if (tick.checked) plannerSelection.add(recipeKey(dish)); else plannerSelection.delete(recipeKey(dish));
+        clearPlanResult(); // the previous plan was for a different selection
+        updatePlannerBar();
+      });
+      pick.append(tick, 'Select');
+      if (recipeKey(dish)) body.append(pick);
       body.append(title, meta, matchElement(analysis, usableCount), actions);
       row.append(photo, body);
       box.appendChild(row);
@@ -4913,6 +5193,12 @@ const SLEVELS = [
       const strong = document.createElement('b'); strong.textContent = item.name;
       const source = document.createElement('small'); source.textContent = item.source ? 'From ' + item.source : 'Added manually';
       name.append(strong, source);
+      if (item.check) {
+        row.classList.add('needs-check');
+        const flag = document.createElement('span'); flag.className = 'shopping-check'; flag.textContent = 'Check quantity';
+        name.append(flag);
+        if (item.note) { const note = document.createElement('small'); note.textContent = item.note; name.append(note); }
+      }
       const amount = document.createElement('span'); amount.className = 'shopping-amount'; amount.textContent = [item.amount, item.unit].filter(Boolean).join(' ');
       const remove = document.createElement('button'); remove.className = 'shopping-remove'; remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', 'Remove ' + item.name);
       remove.addEventListener('click', () => {
