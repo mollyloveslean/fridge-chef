@@ -660,3 +660,24 @@ def test_mobile_layout_has_no_overflow(db, width):
         assert page.evaluate(fits)
         if os.environ.get('CHOP_SHOTS'):
             page.screenshot(path=f"{os.environ['CHOP_SHOTS']}/result-{width}.png", full_page=True)
+
+
+def test_new_device_shows_one_best_score_everywhere(db):
+    db.seed(total_xp=100, best_score=4321)
+    with app(db) as page:
+        lobby(page)
+        assert page.inner_text('#gm-best') == '4321'
+        assert '4321' in page.inner_text('#gm-practice')
+
+
+def test_hud_numbers_do_not_overlap_at_320px(db):
+    db.seed(best_score=11999)
+    with app(db, width=320) as page:
+        lobby(page)
+        start(page)
+        page.evaluate("document.getElementById('g-score').textContent = '11999'")
+        assert page.evaluate("""() => {
+          const s = [...document.querySelectorAll('#game .game-hud > span')];
+          return s.every(e => e.scrollWidth <= e.clientWidth + 1) &&
+            s.slice(1).every((e, i) => e.getBoundingClientRect().left >= s[i].getBoundingClientRect().right - 1);
+        }""")

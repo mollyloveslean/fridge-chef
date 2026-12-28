@@ -665,6 +665,9 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
   .game-hud b{font-size:1.28rem}
   .game-hud #g-best{font-size:1.05rem}
 }
+@media(max-width:360px){
+  .game-hud span{flex-direction:column;align-items:center}
+}
 </style>
 </head>
 <body>
@@ -2582,7 +2585,7 @@ const SLEVELS = [
           <div class='stat'><b>${total}</b><span>Total points</span></div>
           <div class='stat'><b>${week}</b><span>This week</span></div>
           <div class='stat'><b>${w}-${l}-${t}</b><span>Wins-Losses-Ties</span></div>
-          <div class='stat'><b>${top}</b><span>Best score</span></div>
+          <div class='stat'><b id='gm-best'>${top}</b><span>Best score</span></div>
         </div>
         <p class='muted small'>Win a duel: 20 points. Tie: 10. Loss: 5. Points count when both players have played, and they also count on the main leaderboard.</p>
       </div>
@@ -2631,6 +2634,10 @@ const SLEVELS = [
     const state = await loading;
     if (stale()) return;
     career.renderLobby($('gm-career'), uid, state, id => launch(null, id));
+    // The saved best may only have arrived now (first visit on this device)
+    const best = career.best(uid);
+    $('gm-best').textContent = Math.max(Number($('gm-best').textContent), best);
+    if (best) $('gm-practice').textContent = 'Practice alone (best ' + best + ')';
   }
 
   // ---------- screens and the Play button ----------
