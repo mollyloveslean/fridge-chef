@@ -1792,8 +1792,14 @@ const SLEVELS = [
     if (!first) {
       $('pf-out').onclick = () => sb.auth.signOut();
       $('pf-del').onclick = async () => {
-        if (!confirm('Delete your profile, your dishes and your friendships? This cannot be undone.')) return;
-        await sb.from('profiles').delete().eq('id', S.user.id);
+        if (!confirm('Delete your profile, your dishes, your friendships and your Veggie Chop progress? This cannot be undone.')) return;
+        const button = $('pf-del'), uid = S.user.id;
+        const fail = text => { $('pf-error').textContent = text; button.disabled = false; };
+        button.disabled = true;
+        if (window.ChopCareer && !(await window.ChopCareer.erase(uid))) return fail('Your profile was not deleted. Check your connection and try again.');
+        if (!S.user || S.user.id !== uid) return;
+        const res = await sb.from('profiles').delete().eq('id', uid);
+        if (res.error) return fail('Your game progress was deleted, but your profile was not. Try again.');
         await sb.auth.signOut();
         toast('Your profile was deleted');
       };
@@ -2145,8 +2151,17 @@ const SLEVELS = [
   const cached = uid => read(cacheKey(uid), null);
   const signedIn = uid => !!(FC.S.user && FC.S.user.id === uid);
 
+  const forget = key => { try { localStorage.removeItem(key); } catch (e) {} };
+  // A missing or different server row means the progress was deleted, maybe on another device
+  function dropStale(uid, progress) {
+    const old = cached(uid);
+    if (!old || (progress && progress.created_at === old.created_at)) return;
+    forget(cacheKey(uid));
+    forget(bestKey(uid));
+  }
   function keep(uid, progress) {
     if (!progress) return;
+    dropStale(uid, progress);
     const old = cached(uid);
     if (!old || progress.rounds_played >= old.rounds_played) write(cacheKey(uid), progress);
   }
@@ -2155,16 +2170,23 @@ const SLEVELS = [
 
   // ---------- sending rounds ----------
   const results = {}; // round id -> server answer, for the result screen
-  // A hanging connection must not freeze the lobby or the result screen
-  const soon = promise => Promise.race([promise, new Promise(done => setTimeout(done, 6000))]);
+  // Gives up waiting after a while and answers undefined, so a request that never returns blocks nothing
+  const within = (promise, ms) => {
+    let timer;
+    return Promise.race([promise, new Promise(done => { timer = setTimeout(done, ms); })]).finally(() => clearTimeout(timer));
+  };
+  const soon = promise => within(promise, 6000); // how long a screen waits for the whole queue
+  const REQUEST_MS = 10000;
   let chain = Promise.resolve();
   async function send(uid) {
     for (const item of queue(uid).slice()) {
       if (!signedIn(uid)) return;
       let res;
       try {
-        res = await sb.rpc('record_chop_round', { p_user_id: uid, p_round_id: item.id, p_stats: item.stats, p_challenge: item.challenge });
+        res = await within(sb.rpc('record_chop_round', { p_user_id: uid, p_round_id: item.id, p_stats: item.stats,
+          p_challenge: item.challenge, p_age_seconds: Math.max(0, Math.round((Date.now() - item.at) / 1000)) || 0 }), REQUEST_MS);
       } catch (e) { return; }
+      if (!res) return; // no answer: stays queued, and the server ignores a repeat
       // 22023 / 23514: the server will never accept this round. Anything else is retried later.
       const rejected = res.error && ['22023', '23514'].includes(res.error.code);
       if (res.error && !rejected) return;
@@ -2180,11 +2202,11 @@ const SLEVELS = [
     const stats = { score: s.score, sliced: s.sliced, good_seen: s.goodSeen, best_combo: s.bestCombo, chili_hits: s.chiliHits,
       gold_sliced: s.goldSliced, ice_sliced: s.iceSliced, boss_kills: s.bossKills, missed_good: s.missedGood };
     // Saved on this device before any network call
-    setQueue(uid, queue(uid).filter(q => q.id !== s.roundId).concat({ id: s.roundId, stats, challenge: challenge || null }).slice(-100));
+    setQueue(uid, queue(uid).filter(q => q.id !== s.roundId).concat({ id: s.roundId, stats, challenge: challenge || null, at: Date.now() }).slice(-100));
     return soon(flush(uid)).then(() => {
       const r = results[s.roundId];
       if (!r) return { status: 'pending', xp: roundXp(s) };
-      return r.rejected ? { status: 'rejected' } : { status: r.counted === false ? 'skipped' : 'synced', result: r };
+      return r.rejected || r.reason === 'deleted' ? { status: 'rejected' } : { status: r.counted === false ? 'skipped' : 'synced', result: r };
     });
   }
 
@@ -2192,11 +2214,26 @@ const SLEVELS = [
     await soon(flush(uid));
     if (!signedIn(uid)) return { data: null, offline: true };
     try {
-      const res = await sb.from('chop_progress').select('*').eq('user_id', uid).maybeSingle();
-      if (res.error) return { data: cached(uid), offline: true };
+      const res = await within(sb.from('chop_progress').select('*').eq('user_id', uid).maybeSingle(), REQUEST_MS);
+      if (!res || res.error) return { data: cached(uid), offline: true };
+      dropStale(uid, res.data);
       if (res.data) write(cacheKey(uid), res.data);
       return { data: res.data || { total_xp: 0, rounds_played: 0 }, offline: false };
     } catch (e) { return { data: cached(uid), offline: true }; }
+  }
+
+  // Profile deletion: server first, then this account's data on the device. False means try again.
+  function erase(uid) {
+    const job = chain.then(async () => {
+      const res = await within(sb.rpc('delete_chop_progress', { p_user_id: uid }), REQUEST_MS);
+      // PGRST202: the migration is not installed, so there is nothing on the server
+      if (!res || (res.error && res.error.code !== 'PGRST202')) return false;
+      delete memory[uid];
+      [queueKey, cacheKey, bestKey].forEach(key => forget(key(uid)));
+      return true;
+    }).catch(e => { console.error(e); return false; });
+    chain = job; // nothing is sent while the deletion is running
+    return job;
   }
 
   // ---------- screens ----------
@@ -2247,7 +2284,7 @@ const SLEVELS = [
   window.addEventListener('online', flushMine);
   window.addEventListener('fc:session', flushMine);
 
-  window.ChopCareer = { LEVELS, CHALLENGES, ACHIEVEMENTS, roundXp, levelFor, seedFor, best, saveBest, record, flush, load, cached, renderLobby, renderSummary };
+  window.ChopCareer = { LEVELS, CHALLENGES, ACHIEVEMENTS, roundXp, levelFor, seedFor, best, saveBest, record, flush, load, erase, cached, renderLobby, renderSummary };
 })();
 </script>
   <script>
@@ -2566,11 +2603,11 @@ const SLEVELS = [
 
   function renderGames(duels) {
     const S = FC.S, me = S.user.id, weekAgo = Date.now() - 7 * 864e5;
-    let w = 0, l = 0, t = 0, total = 0, week = 0, top = getBest();
+    let w = 0, l = 0, t = 0, total = 0, week = 0, top = getBest(), duelBest = 0;
     duels.forEach(d => {
       const mine = d.challenger === me ? d.challenger_score : d.opponent_score;
       const theirs = d.challenger === me ? d.opponent_score : d.challenger_score;
-      if (mine != null) top = Math.max(top, mine);
+      if (mine != null) { top = Math.max(top, mine); duelBest = Math.max(duelBest, mine); }
       if (mine == null || theirs == null) return;
       if (mine > theirs) w++; else if (mine < theirs) l++; else t++;
       const p = duelPoints(mine, theirs);
@@ -2585,7 +2622,7 @@ const SLEVELS = [
           <div class='stat'><b>${total}</b><span>Total points</span></div>
           <div class='stat'><b>${week}</b><span>This week</span></div>
           <div class='stat'><b>${w}-${l}-${t}</b><span>Wins-Losses-Ties</span></div>
-          <div class='stat'><b id='gm-best'>${top}</b><span>Best score</span></div>
+          <div class='stat'><b id='gm-best' data-duel='${duelBest}'>${top}</b><span>Best score</span></div>
         </div>
         <p class='muted small'>Win a duel: 20 points. Tie: 10. Loss: 5. Points count when both players have played, and they also count on the main leaderboard.</p>
       </div>
@@ -2636,8 +2673,8 @@ const SLEVELS = [
     career.renderLobby($('gm-career'), uid, state, id => launch(null, id));
     // The saved best may only have arrived now (first visit on this device)
     const best = career.best(uid);
-    $('gm-best').textContent = Math.max(Number($('gm-best').textContent), best);
-    if (best) $('gm-practice').textContent = 'Practice alone (best ' + best + ')';
+    $('gm-best').textContent = Math.max(Number($('gm-best').dataset.duel), best);
+    $('gm-practice').textContent = 'Practice alone' + (best ? ' (best ' + best + ')' : '');
   }
 
   // ---------- screens and the Play button ----------

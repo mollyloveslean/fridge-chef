@@ -28,6 +28,7 @@ DUEL = 'dddddddd-0000-4000-8000-00000000000d'
 SUPABASE_STUB = """
 create schema auth;
 create table auth.users (id uuid primary key);
+create table public.profiles (id uuid primary key);
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create role anon nologin;
@@ -67,7 +68,8 @@ class Db:
         return self.finish(self.start(query, uid, role))
 
     def reset(self):
-        self.run('truncate public.chop_rounds, public.chop_progress;')
+        self.run('truncate public.chop_rounds, public.chop_progress, public.chop_deletions, public.profiles;'
+                 f" insert into public.profiles values ('{A}'), ('{B}');")
 
     def progress(self, uid=A):
         out = self.run(f"select to_jsonb(p) from public.chop_progress p where user_id = '{uid}';", uid, 'authenticated')
@@ -117,14 +119,18 @@ def stats(**over):
     return base
 
 
-def call(s=None, challenge=None, round_id=None, user=A):
+def call(s=None, challenge=None, round_id=None, user=A, age=0):
     ch = f"'{challenge}'" if challenge else 'null'
     return (f"select public.record_chop_round('{user}', '{round_id or uuid.uuid4()}', "
-            f"'{json.dumps(s or stats())}'::jsonb, {ch});")
+            f"'{json.dumps(s or stats())}'::jsonb, {ch}, {age});")
 
 
-def record(db, s=None, challenge=None, round_id=None, uid=A, user=None):
-    return json.loads(db.run(call(s, challenge, round_id, user or uid), uid, 'authenticated'))
+def record(db, s=None, challenge=None, round_id=None, uid=A, user=None, age=0):
+    return json.loads(db.run(call(s, challenge, round_id, user or uid, age), uid, 'authenticated'))
+
+
+def erase(db, uid=A, user=None):
+    db.run(f"select public.delete_chop_progress('{user or uid}');", uid, 'authenticated')
 
 
 # ---------------------------------------------------------------- database
@@ -290,22 +296,30 @@ MOCK = """
 (() => {
   window.__uid = %s;
   window.__offline = false; window.__hang = false; window.__loseReply = false; window.__calls = [];
+  window.__hangRead = false;
+  window.__failProfileDelete = false; window.__noMigration = false;
   window.__duels = [];
   let listener = () => {};
   const session = () => window.__uid ? { user: { id: window.__uid } } : null;
   const query = table => {
     const f = {};
-    let one = false;
+    let one = false, removing = false;
     const api = {
       select: () => api, order: () => api, limit: () => api, in: () => api,
-      insert: () => api, update: () => api, delete: () => api,
+      insert: () => api, update: () => api, delete: () => { removing = true; return api; },
       eq: (k, v) => { f[k] = v; return api; },
       maybeSingle: () => { one = true; return api; }, single: () => { one = true; return api; },
       then(ok, bad) {
         return (async () => {
+          if (table === 'profiles' && removing) {
+            if (window.__failProfileDelete) return { error: { message: 'no' } };
+            await window.__db('dropProfile', { uid: window.__uid });
+            return { error: null };
+          }
           if (table === 'profiles') return { data: one ? { id: f.id, username: 'chef', display_name: 'Chef', avatar_emoji: '', color: 'orange', bio: '' } : [] };
           if (table === 'duels') return { data: one ? window.__duels[0] : window.__duels };
           if (table === 'chop_progress') {
+            if (window.__hangRead) return new Promise(() => {});
             if (window.__offline) return { data: null, error: { message: 'offline' } };
             return { data: await window.__db('progress', { uid: window.__uid }) };
           }
@@ -319,17 +333,18 @@ MOCK = """
     from: query,
     async rpc(name, args) {
       window.__calls.push({ name, args });
-      if (name !== 'record_chop_round') return { data: [], error: null };
+      if (name !== 'record_chop_round' && name !== 'delete_chop_progress') return { data: [], error: null };
+      if (window.__noMigration) return { data: null, error: { code: 'PGRST202', message: 'no such function' } };
       if (window.__offline) return { data: null, error: { message: 'Failed to fetch' } };
       if (window.__hang) return new Promise(() => {});
-      const res = await window.__db('record', { uid: window.__uid, args });
+      const res = await window.__db(name === 'record_chop_round' ? 'record' : 'erase', { uid: window.__uid, args });
       if (window.__loseReply) { window.__loseReply = false; throw new Error('connection dropped'); }
       return res;
     },
     auth: {
       getSession: async () => ({ data: { session: session() } }),
       onAuthStateChange: cb => { listener = cb; },
-      signOut: async () => {}
+      signOut: async () => window.__switch(null)
     }
   };
   window.supabase = { createClient: () => client };
@@ -371,9 +386,16 @@ def app(db, uid=A, width=390, init=''):
         who = arg['uid']
         if op == 'progress':
             return db.progress(who)
+        if op == 'dropProfile':
+            db.run(f"delete from public.profiles where id = '{who}';")
+            return None
         a = arg['args']
         try:
-            return {'data': record(db, a['p_stats'], a['p_challenge'], a['p_round_id'], who, a['p_user_id']), 'error': None}
+            if op == 'erase':
+                erase(db, who, a['p_user_id'])
+                return {'data': None, 'error': None}
+            return {'data': record(db, a['p_stats'], a['p_challenge'], a['p_round_id'], who, a['p_user_id'],
+                                   a['p_age_seconds']), 'error': None}
         except RuntimeError as e:
             code = str(e).split('ERROR:  ')[1][:5]
             return {'data': None, 'error': {'code': code, 'message': str(e)}}
@@ -681,3 +703,165 @@ def test_hud_numbers_do_not_overlap_at_320px(db):
           return s.every(e => e.scrollWidth <= e.clientWidth + 1) &&
             s.slice(1).every((e, i) => e.getBoundingClientRect().left >= s[i].getBoundingClientRect().right - 1);
         }""")
+
+
+def test_syncing_recovers_after_a_request_that_never_answers(db):
+    key = f'fridgechef_chop_pending_v1:{A}'
+    with app(db) as page:
+        lobby(page)
+        page.evaluate('window.__hang = true')
+        start(page)
+        finish(page)
+        page.clock.run_for(30000)
+        page.evaluate("window.__hang = false; dispatchEvent(new Event('online'))")
+        settle(page, f"localStorage.getItem('{key}') === '[]'")
+        assert db.progress()['rounds_played'] == 1
+
+
+def test_hanging_progress_read_still_shows_the_career_card(db):
+    with app(db) as page:
+        page.evaluate('window.__hangRead = true')
+        page.evaluate("[...document.querySelectorAll('.nav-group .btn')].find(b => b.textContent === 'Play').click()")
+        page.clock.run_for(30000)
+        settle(page, "!!document.querySelector('#gm-career .quest')")
+        assert 'Could not load your progress' in page.inner_text('#gm-career')
+
+
+# ---------------------------------------------------------------- profile deletion
+
+def test_delete_removes_only_the_callers_progress(db):
+    record(db, uid=A)
+    record(db, uid=B)
+    with pytest.raises(RuntimeError, match='42501'):  # naming someone else's account
+        erase(db, uid=B, user=A)
+    with pytest.raises(RuntimeError, match='42501'):
+        db.run(f"select public.delete_chop_progress('{A}');", None, 'anon')
+    erase(db, uid=A)
+    assert db.progress(A) is None and db.progress(B)['rounds_played'] == 1
+    assert db.run('select user_id from public.chop_rounds;') == B
+
+
+def test_rounds_from_before_a_deletion_cannot_bring_progress_back(db):
+    erase(db)
+    assert record(db)['reason'] == 'deleted'  # a request still in flight
+    db.run("update public.chop_deletions set deleted_at = now() - interval '1 hour';")
+    assert record(db, age=7200)['reason'] == 'deleted'  # queued on another device
+    assert db.progress() is None
+    assert record(db, age=60)['counted'] is True  # played after the deletion
+
+
+def test_no_profile_means_no_progress(db):
+    db.run(f"delete from public.profiles where id = '{A}';")
+    with pytest.raises(RuntimeError, match='22023'):
+        record(db)
+    assert db.progress() is None
+
+
+@pytest.mark.parametrize('statement', ['select * from public.chop_deletions;', 'delete from public.chop_deletions;'])
+def test_clients_cannot_touch_the_deletion_marker(db, statement):
+    with pytest.raises(RuntimeError, match='42501'):
+        db.run(statement, A, 'authenticated')
+
+
+KEYS = ('fridgechef_chop_pending_v1:', 'fridgechef_chop_progress:', 'fridgechef_chop_best:')
+
+
+def local(page, uid):
+    return [page.evaluate(f"localStorage.getItem('{k}{uid}')") for k in KEYS]
+
+
+def fill_local(page, uid):
+    for key in KEYS:
+        page.evaluate(f"localStorage.setItem('{key}{uid}', '{'[]' if 'pending' in key else 5}')")
+
+
+def delete_profile(page):
+    page.on('dialog', lambda d: d.accept())
+    page.evaluate("[...document.querySelectorAll('.nav-group .btn, .tabbar button')].find(b => b.textContent.includes('Chef')).click()")
+    settle(page, "!!document.querySelector('#fr-edit')")
+    page.evaluate("document.querySelector('#fr-edit').click()")
+    page.evaluate("document.querySelector('#pf-del').click()")
+
+
+def profiles(db):
+    return db.run('select id from public.profiles order by id;').split()
+
+
+def test_delete_my_profile_clears_server_and_this_accounts_local_data(db):
+    record(db, uid=A)
+    record(db, uid=B)
+    with app(db) as page:
+        fill_local(page, B)
+        lobby(page)
+        page.evaluate('window.__offline = true')
+        start(page)
+        finish(page)  # one round is now waiting on the device
+        page.evaluate('window.__offline = false')
+        delete_profile(page)
+        settle(page, "!window.__uid")
+        assert local(page, A) == [None, None, None]
+        assert None not in local(page, B)
+        assert db.progress(A) is None and db.progress(B)['rounds_played'] == 1
+        assert profiles(db) == [B]
+
+
+def test_profile_is_kept_when_progress_cannot_be_deleted(db):
+    record(db)
+    with app(db) as page:
+        fill_local(page, A)
+        page.evaluate('window.__offline = true')
+        delete_profile(page)
+        settle(page, "document.querySelector('#pf-error').textContent !== ''")
+        assert profiles(db) == [A, B] and db.progress()['rounds_played'] == 1
+        assert page.evaluate('window.__uid') == A and None not in local(page, A)
+
+
+def test_failed_profile_delete_is_reported(db):
+    record(db)
+    with app(db) as page:
+        page.evaluate('window.__failProfileDelete = true')
+        delete_profile(page)
+        settle(page, "document.querySelector('#pf-error').textContent.includes('profile was not')")
+        assert page.evaluate('window.__uid') == A
+
+
+def test_profile_can_be_deleted_before_the_migration_is_installed(db):
+    with app(db) as page:
+        page.evaluate('window.__noMigration = true')
+        delete_profile(page)
+        settle(page, "!window.__uid")
+        assert profiles(db) == [B]
+
+
+def test_delete_is_not_blocked_by_a_hanging_sync(db):
+    with app(db) as page:
+        lobby(page)
+        page.evaluate('window.__hang = true')
+        start(page)
+        finish(page)
+        page.evaluate('window.__hang = false')
+        delete_profile(page)
+        page.clock.run_for(15000)
+        settle(page, "!window.__uid")
+        assert local(page, A) == [None, None, None] and db.progress() is None
+
+
+@pytest.mark.parametrize('played_again', [False, True])
+def test_other_device_drops_its_copy_after_a_deletion(db, played_again):
+    record(db, stats(score=4321))
+    with app(db) as page:
+        lobby(page)
+        page.evaluate(f"localStorage.setItem('fridgechef_chop_best:{A}', '4321')")
+        erase(db)  # done on another device
+        if played_again:
+            db.run("update public.chop_deletions set deleted_at = now() - interval '1 hour';")
+            record(db, stats(score=200))
+        lobby(page)
+        best = '200' if played_again else '0'
+        settle(page, f"document.querySelector('#gm-best').textContent === '{best}'")
+        assert '4321' not in page.inner_text('#games')
+
+
+def test_delete_function_is_definer_with_empty_search_path(db):
+    query = "select prosecdef, proconfig from pg_proc where proname = 'delete_chop_progress';"
+    assert db.run(query) == 't|{"search_path=\\"\\""}'

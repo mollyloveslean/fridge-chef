@@ -15,8 +15,12 @@ create table if not exists public.chop_progress (
   total_chili_hits integer not null default 0 check (total_chili_hits >= 0),
   achievements jsonb not null default '{}'::jsonb check (jsonb_typeof(achievements) = 'object'),
   completed_challenges jsonb not null default '{}'::jsonb check (jsonb_typeof(completed_challenges) = 'object'),
+  created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- For databases that ran an earlier draft of this file.
+alter table public.chop_progress add column if not exists created_at timestamptz not null default now();
+drop function if exists public.record_chop_round(uuid, uuid, jsonb, text);
 
 create table if not exists public.chop_rounds (
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -28,12 +32,20 @@ create table if not exists public.chop_rounds (
   unique (user_id, round_id)
 );
 
+-- When a player deletes their profile: stops older rounds, still queued on another device, from returning.
+create table if not exists public.chop_deletions (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  deleted_at timestamptz not null
+);
+
+alter table public.chop_deletions enable row level security;
 alter table public.chop_progress enable row level security;
 alter table public.chop_rounds enable row level security;
 
 -- Supabase grants everything on new public tables by default, so revoke first.
 revoke all on public.chop_progress from public, anon, authenticated;
 revoke all on public.chop_rounds from public, anon, authenticated;
+revoke all on public.chop_deletions from public, anon, authenticated;
 grant select on public.chop_progress to authenticated;
 
 drop policy if exists chop_progress_select_own on public.chop_progress;
@@ -46,7 +58,8 @@ create or replace function public.record_chop_round(
   p_user_id uuid,
   p_round_id uuid,
   p_stats jsonb,
-  p_challenge text default null
+  p_challenge text default null,
+  p_age_seconds integer default 0
 ) returns jsonb
 language plpgsql
 security definer
@@ -119,7 +132,17 @@ begin
     raise exception 'inconsistent statistics' using errcode = '22023';
   end if;
 
-  -- One lock per player: concurrent rounds are applied one after another.
+  -- One lock per player: rounds and deletions are applied one after another.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_uid::text, 0));
+  if not exists (select 1 from public.profiles p where p.id = v_uid) then
+    raise exception 'no profile' using errcode = '22023';
+  end if;
+  -- The age is measured on the device's own clock, so a wrong clock does not matter. The 30 seconds
+  -- cover requests still in flight; no new round can finish that soon after a deletion.
+  if exists (select 1 from public.chop_deletions d where d.user_id = v_uid
+      and now() - make_interval(secs => greatest(coalesce(p_age_seconds, 0), 0)) <= d.deleted_at + interval '30 seconds') then
+    return jsonb_build_object('counted', false, 'reason', 'deleted', 'duplicate', false, 'progress', null);
+  end if;
   insert into public.chop_progress (user_id) values (v_uid) on conflict (user_id) do nothing;
   select * into v_row from public.chop_progress where user_id = v_uid for update;
 
@@ -207,5 +230,27 @@ begin
 end;
 $$;
 
-revoke all on function public.record_chop_round(uuid, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function public.record_chop_round(uuid, uuid, jsonb, text) to authenticated;
+revoke all on function public.record_chop_round(uuid, uuid, jsonb, text, integer) from public, anon, authenticated;
+grant execute on function public.record_chop_round(uuid, uuid, jsonb, text, integer) to authenticated;
+
+create or replace function public.delete_chop_progress(p_user_id uuid) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null or p_user_id is distinct from v_uid then
+    raise exception 'not your account' using errcode = '42501';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_uid::text, 0));
+  delete from public.chop_rounds where user_id = v_uid;
+  delete from public.chop_progress where user_id = v_uid;
+  insert into public.chop_deletions (user_id, deleted_at) values (v_uid, clock_timestamp())
+  on conflict (user_id) do update set deleted_at = excluded.deleted_at;
+end;
+$$;
+
+revoke all on function public.delete_chop_progress(uuid) from public, anon, authenticated;
+grant execute on function public.delete_chop_progress(uuid) to authenticated;
