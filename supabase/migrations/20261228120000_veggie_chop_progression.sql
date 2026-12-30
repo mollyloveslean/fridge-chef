@@ -1,3 +1,41 @@
+-- One transaction: if the preflight or anything else fails, nothing is changed, even in a tool
+-- that carries on after an error.
+begin;
+
+-- PR11 preflight: verify the existing profiles schema before changing anything.
+DO $pr11_preflight$
+DECLARE
+    v_profiles_oid oid;
+    v_id_type oid;
+BEGIN
+    v_profiles_oid := pg_catalog.to_regclass('public.profiles');
+
+    IF v_profiles_oid IS NULL THEN
+        RAISE EXCEPTION
+            'PR11 migration aborted: public.profiles does not exist. Check the existing Supabase schema.';
+    END IF;
+
+    SELECT a.atttypid
+      INTO v_id_type
+      FROM pg_catalog.pg_attribute AS a
+     WHERE a.attrelid = v_profiles_oid
+       AND a.attname = 'id'
+       AND a.attnum > 0
+       AND NOT a.attisdropped;
+
+    IF v_id_type IS NULL THEN
+        RAISE EXCEPTION
+            'PR11 migration aborted: public.profiles.id does not exist.';
+    END IF;
+
+    IF v_id_type <> 'uuid'::pg_catalog.regtype THEN
+        RAISE EXCEPTION
+            'PR11 migration aborted: public.profiles.id must be UUID; found %.',
+            pg_catalog.format_type(v_id_type, NULL);
+    END IF;
+END
+$pr11_preflight$;
+
 -- Veggie Chop career progression (PR11).
 -- Additive only: profiles, duels, game_points and smart_kitchen_data are not touched.
 -- Round statistics come from the browser, so this validates ranges but cannot prove a round
@@ -254,3 +292,5 @@ $$;
 
 revoke all on function public.delete_chop_progress(uuid) from public, anon, authenticated;
 grant execute on function public.delete_chop_progress(uuid) to authenticated;
+
+commit;

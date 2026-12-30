@@ -1796,7 +1796,9 @@ const SLEVELS = [
         const button = $('pf-del'), uid = S.user.id;
         const fail = text => { $('pf-error').textContent = text; button.disabled = false; };
         button.disabled = true;
-        if (window.ChopCareer && !(await window.ChopCareer.erase(uid))) return fail('Your profile was not deleted. Check your connection and try again.');
+        const career = window.ChopCareer;
+        if (!career || typeof career.erase !== 'function') return fail('Profile deletion is unavailable. Please try again later.');
+        if (!(await career.erase(uid))) return fail('Your profile was not deleted. Check your connection and try again.');
         if (!S.user || S.user.id !== uid) return;
         const res = await sb.from('profiles').delete().eq('id', uid);
         if (res.error) return fail('Your game progress was deleted, but your profile was not. Try again.');
@@ -2226,8 +2228,8 @@ const SLEVELS = [
   function erase(uid) {
     const job = chain.then(async () => {
       const res = await within(sb.rpc('delete_chop_progress', { p_user_id: uid }), REQUEST_MS);
-      // PGRST202: the migration is not installed, so there is nothing on the server
-      if (!res || (res.error && res.error.code !== 'PGRST202')) return false;
+      // Any error, including a missing function, means the server did not confirm: keep everything
+      if (!res || res.error) return false;
       delete memory[uid];
       [queueKey, cacheKey, bestKey].forEach(key => forget(key(uid)));
       return true;

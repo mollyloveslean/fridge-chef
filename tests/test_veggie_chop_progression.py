@@ -25,14 +25,13 @@ B = 'bbbbbbbb-0000-4000-8000-00000000000b'
 DUEL = 'dddddddd-0000-4000-8000-00000000000d'
 
 # Recreates the parts of Supabase the migration relies on, including its permissive default grants.
+ROLES = "create role anon nologin; create role authenticated nologin;"
 SUPABASE_STUB = """
 create schema auth;
 create table auth.users (id uuid primary key);
 create table public.profiles (id uuid primary key);
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-create role anon nologin;
-create role authenticated nologin;
 grant usage on schema public, auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
@@ -41,8 +40,9 @@ alter default privileges in schema public grant execute on functions to anon, au
 
 
 class Db:
-    def __init__(self, bin_dir, sock):
-        self.psql = [f'{bin_dir}/psql', '-h', sock, '-p', '5499', '-U', 'tester', '-d', 'postgres',
+    def __init__(self, bin_dir, sock, name='postgres'):
+        self.bin_dir, self.sock = bin_dir, sock
+        self.psql = [f'{bin_dir}/psql', '-h', sock, '-p', '5499', '-U', 'tester', '-d', name,
                      '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose']
 
     def start(self, query, uid=None, role=None):
@@ -97,6 +97,7 @@ def cluster():
                             '-o', f"-k {work} -p 5499 -c listen_addresses=''", 'start'], **quiet)
     try:
         db = Db(bin_dir, work)
+        db.run(ROLES)
         db.run(SUPABASE_STUB)
         db.run(MIGRATION.read_text())
         db.run(f"insert into auth.users values ('{A}'), ('{B}');")
@@ -825,12 +826,24 @@ def test_failed_profile_delete_is_reported(db):
         assert page.evaluate('window.__uid') == A
 
 
-def test_profile_can_be_deleted_before_the_migration_is_installed(db):
+def test_profile_is_kept_when_the_delete_function_is_missing(db):
+    record(db)
     with app(db) as page:
-        page.evaluate('window.__noMigration = true')
+        fill_local(page, A)
+        page.evaluate('window.__noMigration = true')  # PGRST202
         delete_profile(page)
-        settle(page, "!window.__uid")
-        assert profiles(db) == [B]
+        settle(page, "document.querySelector('#pf-error').textContent.includes('profile was not')")
+        assert profiles(db) == [A, B] and db.progress()['rounds_played'] == 1
+        assert page.evaluate('window.__uid') == A and None not in local(page, A)
+
+
+@pytest.mark.parametrize('broken', ['delete window.ChopCareer.erase', 'window.ChopCareer = undefined'])
+def test_profile_is_kept_when_progress_deletion_is_unavailable(db, broken):
+    with app(db) as page:
+        page.evaluate(broken)
+        delete_profile(page)
+        settle(page, "document.querySelector('#pf-error').textContent.includes('unavailable')")
+        assert profiles(db) == [A, B] and page.evaluate('window.__uid') == A
 
 
 def test_delete_is_not_blocked_by_a_hanging_sync(db):
@@ -865,3 +878,51 @@ def test_other_device_drops_its_copy_after_a_deletion(db, played_again):
 def test_delete_function_is_definer_with_empty_search_path(db):
     query = "select prosecdef, proconfig from pg_proc where proname = 'delete_chop_progress';"
     assert db.run(query) == 't|{"search_path=\\"\\""}'
+
+
+# ---------------------------------------------------------------- migration preflight
+
+# Everything the migration could leave behind
+CREATED = ("select count(*) from (select relname n from pg_class where relname like 'chop%' "
+           "union all select proname from pg_proc where proname in ('record_chop_round', 'delete_chop_progress')) x;")
+
+
+@contextmanager
+def fresh_database(cluster, profiles_sql):
+    name = 'pre_' + uuid.uuid4().hex[:8]
+    cluster.run(f'create database {name};')
+    try:
+        other = Db(cluster.bin_dir, cluster.sock, name)
+        other.run(SUPABASE_STUB.replace('create table public.profiles (id uuid primary key);', profiles_sql))
+        yield other
+    finally:
+        cluster.run(f'drop database {name};')
+
+
+BAD_SCHEMAS = [
+    ('', 'public.profiles does not exist'),
+    ('create table public.profiles (user_id uuid);', 'public.profiles.id does not exist'),
+    ('create table public.profiles (id text);', 'must be UUID; found text'),
+    ('create table public.profiles (id integer);', 'must be UUID; found integer'),
+]
+
+
+@pytest.mark.parametrize('stop_on_error', [True, False])
+@pytest.mark.parametrize('profiles_sql,message', BAD_SCHEMAS, ids=['no_table', 'no_id', 'text_id', 'integer_id'])
+def test_preflight_aborts_before_any_change(cluster, profiles_sql, message, stop_on_error):
+    with fresh_database(cluster, profiles_sql) as other:
+        if stop_on_error:
+            with pytest.raises(RuntimeError, match=message):
+                other.run(MIGRATION.read_text())
+        else:  # a runner that carries on after an error must not create anything either
+            command = list(other.psql)
+            command[command.index('ON_ERROR_STOP=1')] = 'ON_ERROR_STOP=0'
+            done = subprocess.run(command, input=MIGRATION.read_text(), capture_output=True, text=True)
+            assert message in done.stderr
+        assert other.run(CREATED) == '0'
+
+
+def test_preflight_lets_a_uuid_profiles_table_through(cluster):
+    with fresh_database(cluster, 'create table public.profiles (id uuid primary key);') as other:
+        other.run(MIGRATION.read_text())
+        assert other.run("select count(*) from pg_proc where proname in ('record_chop_round', 'delete_chop_progress');") == '2'
