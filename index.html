@@ -616,6 +616,25 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
 .pantry-item-actions .btn{padding:8px 11px;font-size:.78rem}
 @media(max-width:700px){.smart-entry{align-items:flex-start;flex-direction:column;padding:19px}.smart-entry-actions{width:100%}.smart-entry-actions .btn{flex:1}.smart-recipe{grid-template-columns:94px 1fr;gap:11px}.smart-recipe .photo{height:94px}.smart-recipe-actions .btn{flex:1}.smart-toolbar{align-items:stretch}.smart-search{max-width:none}.smart-add-form{flex-direction:column}.smart-add-form .btn{width:100%}.smart-tabs{display:grid;grid-template-columns:1fr 1fr 1fr}.smart-tab{padding:12px 8px}.pantry-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.pantry-name-field{grid-column:1/-1}.pantry-filter{max-width:none}.pantry-filter-toolbar{flex-direction:column}.pantry-item{align-items:flex-start}.pantry-item-actions{flex-direction:column}.pantry-item-actions .btn{min-width:70px}}
 
+/* Veggie Chop career */
+.career .xp-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.xp-bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 4px}
+.xp-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+.career .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:360px){#g-stats .stats,#games .stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.career summary,.trophies summary{cursor:pointer;font-weight:600}
+.quest{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.quest>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.quest span,.quest small,.trophy span,.trophy small{display:block;font-size:.85rem;line-height:1.35}
+.quest small,.trophy span,.trophy small{color:var(--muted)}
+.quest .btn{flex-shrink:0}
+.quest.locked b,.quest.locked span{opacity:.55}
+.quest .btn:disabled{opacity:.5;cursor:default}
+.trophy{padding:9px 0;border-top:1px solid var(--line);opacity:.55}
+.trophy.on{opacity:1}
+.career-result .unlock{font-weight:700;color:var(--accent-dark);animation:unlock .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes unlock{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.career-result .unlock{animation:none}}
 </style>
 <style id="veggie-chop-premium-hud">
 .game-hud{
@@ -645,6 +664,9 @@ h1,h2,h3{font-family:var(--font-head);margin:0}
   .game-hud span{gap:3px;font-size:.55rem;letter-spacing:.045em}
   .game-hud b{font-size:1.28rem}
   .game-hud #g-best{font-size:1.05rem}
+}
+@media(max-width:360px){
+  .game-hud span{flex-direction:column;align-items:center}
 }
 </style>
 </head>
@@ -1770,8 +1792,16 @@ const SLEVELS = [
     if (!first) {
       $('pf-out').onclick = () => sb.auth.signOut();
       $('pf-del').onclick = async () => {
-        if (!confirm('Delete your profile, your dishes and your friendships? This cannot be undone.')) return;
-        await sb.from('profiles').delete().eq('id', S.user.id);
+        if (!confirm('Delete your profile, your dishes, your friendships and your Veggie Chop progress? This cannot be undone.')) return;
+        const button = $('pf-del'), uid = S.user.id;
+        const fail = text => { $('pf-error').textContent = text; button.disabled = false; };
+        button.disabled = true;
+        const career = window.ChopCareer;
+        if (!career || typeof career.erase !== 'function') return fail('Profile deletion is unavailable. Please try again later.');
+        if (!(await career.erase(uid))) return fail('Your profile was not deleted. Check your connection and try again.');
+        if (!S.user || S.user.id !== uid) return;
+        const res = await sb.from('profiles').delete().eq('id', uid);
+        if (res.error) return fail('Your game progress was deleted, but your profile was not. Try again.');
         await sb.auth.signOut();
         toast('Your profile was deleted');
       };
@@ -2059,6 +2089,207 @@ const SLEVELS = [
 })();
 </script>
   <script>
+// ===== Veggie Chop career: XP, challenges, achievements =====
+(function () {
+  const FC = window.FC;
+  if (!FC) return;
+  const sb = FC.sb;
+
+  const LEVELS = [[0, 'Sprout'], [100, 'Prep Cook'], [300, 'Line Cook'], [650, 'Sous Chef'], [1100, 'Head Chef'], [1800, 'Master Chef']];
+  // Round XP: 10 for finishing + 1 per 20 points (max 50) + 1 per combo step (max 15). Never above 75.
+  // The record_chop_round SQL function uses the same numbers; the server result is the one that counts.
+  const roundXp = s => 10 + Math.min(50, Math.floor(s.score / 20)) + Math.min(15, s.bestCombo);
+  const levelFor = xp => {
+    let i = 0;
+    while (i + 1 < LEVELS.length && xp >= LEVELS[i + 1][0]) i++;
+    const next = LEVELS[i + 1];
+    return { level: i + 1, name: LEVELS[i][1], next: next ? next[0] : null,
+      pct: next ? Math.floor((xp - LEVELS[i][0]) / (next[0] - LEVELS[i][0]) * 100) : 100 };
+  };
+
+  // need: how many targets a challenge round must contain, so it can always be won
+  const CHALLENGES = [
+    { id: 'starter_shift', name: 'Starter Shift', level: 1, reward: 50, goal: 'Score at least 300 points' },
+    { id: 'combo_trial', name: 'Combo Trial', level: 2, reward: 75, goal: 'Reach a combo of 10' },
+    { id: 'precision_chef', name: 'Precision Chef', level: 3, reward: 100, goal: 'Score 500 and hit no chilis' },
+    { id: 'pumpkin_patrol', name: 'Pumpkin Patrol', level: 4, reward: 150, goal: 'Defeat 2 pumpkins', need: { boss: 3 } },
+    { id: 'golden_harvest', name: 'Golden Harvest', level: 5, reward: 200, goal: 'Slice 3 golden stars and score 800', need: { gold: 5 } }
+  ];
+  const ACHIEVEMENTS = [
+    ['first_chop', 'First Chop', 'Finish your first round'],
+    ['combo_starter', 'Combo Starter', 'Reach a combo of 10'],
+    ['combo_master', 'Combo Master', 'Reach a combo of 15'],
+    ['gold_collector', 'Gold Collector', 'Slice 3 golden stars in one round'],
+    ['pumpkin_slayer', 'Pumpkin Slayer', 'Defeat a giant pumpkin'],
+    ['chili_dodger', 'Chili Dodger', 'Finish a round without hitting a chili'],
+    ['high_scorer', 'High Scorer', 'Score 1000 points'],
+    ['veteran', 'Veteran', 'Complete 25 rounds']
+  ];
+  const challengeById = id => CHALLENGES.find(c => c.id === id);
+
+  // Challenges pick a random seed that holds enough targets early enough to reach them.
+  // Duels and free practice never go through here.
+  function seedFor(id) {
+    const need = (challengeById(id) || {}).need;
+    let seed = Math.floor(Math.random() * 2e9);
+    if (!need || !window.ChopEngine || !window.ChopEngine.makePlan) return seed;
+    for (let tries = 0; tries < 500; tries++, seed = Math.floor(Math.random() * 2e9)) {
+      const plan = window.ChopEngine.makePlan(seed);
+      if (Object.keys(need).every(type => plan.filter(p => p.type === type && p.t0 < 26).length >= need[type])) break;
+    }
+    return seed;
+  }
+
+  // ---------- storage: every key carries the account id ----------
+  const read = (key, fallback) => { try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; } };
+  const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e) { return false; } };
+  const queueKey = uid => 'fridgechef_chop_pending_v1:' + uid;
+  const cacheKey = uid => 'fridgechef_chop_progress:' + uid;
+  // The old shared 'fridgechef_chop_best' has no known owner, so it is never read (and not deleted).
+  const bestKey = uid => 'fridgechef_chop_best:' + uid;
+  const memory = {}; // used when localStorage is full or blocked
+  const queue = uid => memory[uid] || read(queueKey(uid), []);
+  const setQueue = (uid, q) => { if (write(queueKey(uid), q)) delete memory[uid]; else memory[uid] = q; };
+  const cached = uid => read(cacheKey(uid), null);
+  const signedIn = uid => !!(FC.S.user && FC.S.user.id === uid);
+
+  const forget = key => { try { localStorage.removeItem(key); } catch (e) {} };
+  // A missing or different server row means the progress was deleted, maybe on another device
+  function dropStale(uid, progress) {
+    const old = cached(uid);
+    if (!old || (progress && progress.created_at === old.created_at)) return;
+    forget(cacheKey(uid));
+    forget(bestKey(uid));
+  }
+  function keep(uid, progress) {
+    if (!progress) return;
+    dropStale(uid, progress);
+    const old = cached(uid);
+    if (!old || progress.rounds_played >= old.rounds_played) write(cacheKey(uid), progress);
+  }
+  const best = uid => Math.max(Number(read(bestKey(uid), 0)) || 0, (cached(uid) || {}).best_score || 0);
+  const saveBest = (uid, score) => { if (score > (Number(read(bestKey(uid), 0)) || 0)) write(bestKey(uid), score); };
+
+  // ---------- sending rounds ----------
+  const results = {}; // round id -> server answer, for the result screen
+  // Gives up waiting after a while and answers undefined, so a request that never returns blocks nothing
+  const within = (promise, ms) => {
+    let timer;
+    return Promise.race([promise, new Promise(done => { timer = setTimeout(done, ms); })]).finally(() => clearTimeout(timer));
+  };
+  const soon = promise => within(promise, 6000); // how long a screen waits for the whole queue
+  const REQUEST_MS = 10000;
+  let chain = Promise.resolve();
+  async function send(uid) {
+    for (const item of queue(uid).slice()) {
+      if (!signedIn(uid)) return;
+      let res;
+      try {
+        res = await within(sb.rpc('record_chop_round', { p_user_id: uid, p_round_id: item.id, p_stats: item.stats,
+          p_challenge: item.challenge, p_age_seconds: Math.max(0, Math.round((Date.now() - item.at) / 1000)) || 0 }), REQUEST_MS);
+      } catch (e) { return; }
+      if (!res) return; // no answer: stays queued, and the server ignores a repeat
+      // 22023 / 23514: the server will never accept this round. Anything else is retried later.
+      const rejected = res.error && ['22023', '23514'].includes(res.error.code);
+      if (res.error && !rejected) return;
+      results[item.id] = rejected ? { rejected: true } : res.data;
+      if (!rejected && res.data) keep(uid, res.data.progress);
+      setQueue(uid, queue(uid).filter(q => q.id !== item.id));
+    }
+  }
+  const flush = uid => (chain = chain.then(() => send(uid)).catch(e => console.error(e)));
+
+  function record(uid, s, challenge) {
+    if (!uid || !s || s.interrupted || s.sliced < 1) return Promise.resolve({ status: 'skipped' });
+    const stats = { score: s.score, sliced: s.sliced, good_seen: s.goodSeen, best_combo: s.bestCombo, chili_hits: s.chiliHits,
+      gold_sliced: s.goldSliced, ice_sliced: s.iceSliced, boss_kills: s.bossKills, missed_good: s.missedGood };
+    // Saved on this device before any network call
+    setQueue(uid, queue(uid).filter(q => q.id !== s.roundId).concat({ id: s.roundId, stats, challenge: challenge || null, at: Date.now() }).slice(-100));
+    return soon(flush(uid)).then(() => {
+      const r = results[s.roundId];
+      if (!r) return { status: 'pending', xp: roundXp(s) };
+      return r.rejected || r.reason === 'deleted' ? { status: 'rejected' } : { status: r.counted === false ? 'skipped' : 'synced', result: r };
+    });
+  }
+
+  async function load(uid) {
+    await soon(flush(uid));
+    if (!signedIn(uid)) return { data: null, offline: true };
+    try {
+      const res = await within(sb.from('chop_progress').select('*').eq('user_id', uid).maybeSingle(), REQUEST_MS);
+      if (!res || res.error) return { data: cached(uid), offline: true };
+      dropStale(uid, res.data);
+      if (res.data) write(cacheKey(uid), res.data);
+      return { data: res.data || { total_xp: 0, rounds_played: 0 }, offline: false };
+    } catch (e) { return { data: cached(uid), offline: true }; }
+  }
+
+  // Profile deletion: server first, then this account's data on the device. False means try again.
+  function erase(uid) {
+    const job = chain.then(async () => {
+      const res = await within(sb.rpc('delete_chop_progress', { p_user_id: uid }), REQUEST_MS);
+      // Any error, including a missing function, means the server did not confirm: keep everything
+      if (!res || res.error) return false;
+      delete memory[uid];
+      [queueKey, cacheKey, bestKey].forEach(key => forget(key(uid)));
+      return true;
+    }).catch(e => { console.error(e); return false; });
+    chain = job; // nothing is sent while the deletion is running
+    return job;
+  }
+
+  // ---------- screens ----------
+  function renderLobby(box, uid, state, start) {
+    const p = state.data || {}, xp = p.total_xp || 0, lv = levelFor(xp);
+    const got = p.achievements || {}, done = p.completed_challenges || {};
+    const waiting = queue(uid).length;
+    const stat = (v, label) => `<div class='stat'><b>${Number(v) || 0}</b><span>${label}</span></div>`;
+    box.innerHTML = `
+      <div class='panel career'><span class='label'>Chef career</span>
+        <div class='xp-head'><b>Level ${lv.level}: ${lv.name}</b><span>${xp} XP</span></div>
+        <div class='xp-bar' role='progressbar' aria-label='Progress to next level' aria-valuemin='0' aria-valuemax='100' aria-valuenow='${lv.pct}'><i style='width:${lv.pct}%'></i></div>
+        <p class='muted small'>${lv.next == null ? 'Top rank reached.' : (lv.next - xp) + ' XP to ' + LEVELS[lv.level][1]}</p>
+        <div class='stats'>${stat(p.rounds_played, 'Rounds')}${stat(best(uid), 'Best score')}</div>
+        <details><summary>More statistics</summary><div class='stats'>${stat(p.total_sliced, 'Sliced')}${stat(p.best_combo, 'Best combo')}${stat(p.total_gold_slices, 'Golden')}${stat(p.total_bosses_defeated, 'Pumpkins')}${stat(p.total_chili_hits, 'Chilies hit')}</div></details>
+        ${state.offline ? `<p class='muted small'>${state.data ? 'Offline: showing your last synced progress.' : 'Could not load your progress. Try again later.'}</p>` : ''}
+        ${waiting ? `<p class='muted small'>${waiting} round(s) saved on this device, waiting to sync.</p>` : ''}
+      </div>
+      <div class='panel'><span class='label'>Challenges (solo)</span>
+        ${CHALLENGES.map(c => {
+          const st = done[c.id] ? 'completed' : (lv.level >= c.level ? 'available' : 'locked');
+          return `<div class='quest ${st}' data-id='${c.id}' data-state='${st}'><div><b>${c.name}</b><span>${c.goal}</span><small>${st === 'completed' ? 'Completed' : st === 'locked' ? 'Locked until level ' + c.level : 'Available'} &middot; ${c.reward} XP</small></div><button class='btn small secondary' ${st === 'locked' ? 'disabled' : ''}>${st === 'completed' ? 'Replay' : st === 'locked' ? 'Locked' : 'Start'}</button></div>`;
+        }).join('')}
+      </div>
+      <details class='panel trophies'><summary>Achievements ${ACHIEVEMENTS.filter(a => got[a[0]]).length}/${ACHIEVEMENTS.length}</summary>
+        ${ACHIEVEMENTS.map(a => `<div class='trophy ${got[a[0]] ? 'on' : ''}' data-id='${a[0]}'><b>${a[1]}</b><span>${a[2]}</span><small>${got[a[0]] ? 'Unlocked ' + new Date(got[a[0]]).toLocaleDateString() : 'Locked'}</small></div>`).join('')}
+      </details>`;
+    box.querySelectorAll('.quest button').forEach(b => { b.onclick = () => start(b.closest('.quest').dataset.id); });
+  }
+
+  function renderSummary(box, out, score) {
+    const line = t => `<p>${t}</p>`;
+    let html = line(`Round score: <b>${score}</b>`);
+    if (out.status === 'pending') html += line(`Saved on this device. About <b>${out.xp} XP</b> will be added when syncing works.`);
+    else if (out.status === 'rejected') html += line('This round could not be added to your career.');
+    else if (out.status === 'skipped') html += line('No XP: slice at least one veggie and stay in the game for the whole round.');
+    else {
+      const r = out.result, lv = levelFor(r.progress.total_xp);
+      html += line(`<b>+${Number(r.xp_earned)} XP</b>`);
+      if (r.level_after > r.level_before) html += `<p class='unlock'>New level ${lv.level}: ${lv.name}!</p>`;
+      if (r.challenge_completed) html += `<p class='unlock'>Challenge complete: ${challengeById(r.challenge_completed).name} (+${Number(r.challenge_xp)} XP)</p>`;
+      ACHIEVEMENTS.filter(a => r.new_achievements.includes(a[0])).forEach(a => { html += `<p class='unlock'>Achievement unlocked: ${a[1]}</p>`; });
+    }
+    box.innerHTML = `<div class='panel career-result' aria-live='polite'><span class='label'>Career</span>${html}</div>`;
+  }
+
+  const flushMine = () => { if (FC.S.user) flush(FC.S.user.id); };
+  window.addEventListener('online', flushMine);
+  window.addEventListener('fc:session', flushMine);
+
+  window.ChopCareer = { LEVELS, CHALLENGES, ACHIEVEMENTS, roundXp, levelFor, seedFor, best, saveBest, record, flush, load, erase, cached, renderLobby, renderSummary };
+})();
+</script>
+  <script>
 // ===== Mini game: Veggie Chop duels =====
 (function () {
   const FC = window.FC;
@@ -2067,10 +2298,12 @@ const SLEVELS = [
 
   const GOOD = [0x1F955, 0x1F345, 0x1F966, 0x1F33D, 0x1F346, 0x1F952, 0x1F344, 0x1F9C5];
   const GOLD = 0x1F31F, BAD = 0x1F336;
-  const BEST = 'fridgechef_chop_best';
+  const career = window.ChopCareer;
+  const uidNow = () => (FC.S.user ? FC.S.user.id : null);
+  let owner = null; // whose data is on the games screens
   let run = null, cdTimer = null;
 
-  const getBest = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch (e) { return 0; } };
+  const getBest = () => (uidNow() ? career.best(uidNow()) : 0);
   const isPlaying = () => !!document.querySelector('#game.active');
     // Game points: win 20, tie 10, loss 5. They count only when both players have played.
   const duelPoints = (mine, theirs) => (mine == null || theirs == null) ? 0 : (mine > theirs ? 20 : (mine < theirs ? 5 : 10));
@@ -2192,18 +2425,29 @@ const SLEVELS = [
     }, 800);
   }
 
-  function launch(duel) {
+  let launches = 0;
+  function launch(duel, challengeId) {
     abort();
     show('game');
+    const uid = owner = uidNow(), token = ++launches;
+    const quest = !duel && career.CHALLENGES.find(c => c.id === challengeId);
+    $('g-quest').textContent = quest ? quest.name + ': ' + quest.goal : '';
+    $('g-career').innerHTML = '';
     $('g-result').innerHTML = '';
     $('g-score').textContent = '0';
     $('g-best').textContent = getBest();
     $('g-combo').textContent = 'x1';
     $('g-time').textContent = '30';
     $('g-bar').style.width = '100%';
-    const seed = duel ? duel.seed : Math.floor(Math.random() * 2e9);
+    const seed = duel ? duel.seed : quest ? career.seedFor(quest.id) : Math.floor(Math.random() * 2e9);
     const beginRound = () => countdown(() => {
-      run = (window.ChopEngine ? window.ChopEngine.play : playChop)(seed, score => finish(duel, score));
+      run = (window.ChopEngine ? window.ChopEngine.play : playChop)(seed, (score, stats) => {
+        if (uidNow() !== uid) return; // the account changed during the round: nothing is saved
+        career.record(uid, stats, quest ? quest.id : null).then(out => {
+          if (token === launches && uidNow() === uid && stats) career.renderSummary($('g-career'), out, score);
+        });
+        finish(duel, score, quest ? quest.id : null);
+      });
     });
     const artReady = window.ChopArt && window.ChopArt.ready;
     if (artReady && typeof artReady.then === 'function') {
@@ -2224,7 +2468,7 @@ const SLEVELS = [
     return { title: 'A tie!', text: `${mine} each. You earned +${pts} game points. Rematch?`, done: true };
   }
 
-    async function finish(duel, score) {
+    async function finish(duel, score, challengeId) {
     const res = $('g-result');
     const meP = FC.S.profile || { avatar_emoji: '', color: 'orange' };
     const scoreHtml = n => `<div class='vs-score' data-n='${n}'>0</div>`;
@@ -2241,7 +2485,7 @@ const SLEVELS = [
         b.onclick = () => {
           if (act === 'games') openGames();
           else if (act === 'home') show('home');
-          else if (act === 'again') launch(null);
+          else if (act === 'again') launch(null, challengeId);
           else if (act === 'rematch') challenge(otherId);
         };
       });
@@ -2260,10 +2504,10 @@ const SLEVELS = [
     // Practice round: no friend, no points
     if (!duel) {
       const prev = getBest(), best = Math.max(score, prev), record = score > prev && score > 0;
-      try { localStorage.setItem(BEST, String(best)); } catch (e) {}
+      career.saveBest(FC.S.user.id, best);
       res.innerHTML = `<div class='panel result'><h2>Time is up!</h2>
         <div class='vs'>${card(meP, 'You', scoreHtml(score))}</div>
-        <p class='vs-note'>${record ? '<b>New personal record!</b> ' : ''}Your best practice score is <b>${best}</b>. Practice rounds do not give game points.</p>
+        <p class='vs-note'>${record ? '<b>New personal record!</b> ' : ''}Your best score is <b>${best}</b>. Practice rounds do not give game points.</p>
         ${buttons('Play again', 'again')}</div>`;
       bind(null);
       animate();
@@ -2361,11 +2605,11 @@ const SLEVELS = [
 
   function renderGames(duels) {
     const S = FC.S, me = S.user.id, weekAgo = Date.now() - 7 * 864e5;
-    let w = 0, l = 0, t = 0, total = 0, week = 0, top = getBest();
+    let w = 0, l = 0, t = 0, total = 0, week = 0, top = getBest(), duelBest = 0;
     duels.forEach(d => {
       const mine = d.challenger === me ? d.challenger_score : d.opponent_score;
       const theirs = d.challenger === me ? d.opponent_score : d.challenger_score;
-      if (mine != null) top = Math.max(top, mine);
+      if (mine != null) { top = Math.max(top, mine); duelBest = Math.max(duelBest, mine); }
       if (mine == null || theirs == null) return;
       if (mine > theirs) w++; else if (mine < theirs) l++; else t++;
       const p = duelPoints(mine, theirs);
@@ -2380,10 +2624,11 @@ const SLEVELS = [
           <div class='stat'><b>${total}</b><span>Total points</span></div>
           <div class='stat'><b>${week}</b><span>This week</span></div>
           <div class='stat'><b>${w}-${l}-${t}</b><span>Wins-Losses-Ties</span></div>
-          <div class='stat'><b>${top}</b><span>Best score</span></div>
+          <div class='stat'><b id='gm-best' data-duel='${duelBest}'>${top}</b><span>Best score</span></div>
         </div>
         <p class='muted small'>Win a duel: 20 points. Tie: 10. Loss: 5. Points count when both players have played, and they also count on the main leaderboard.</p>
       </div>
+      <div id='gm-career'></div>
       <div class='panel'><span class='label'>Challenge a friend</span>
         <div class='add-row'><select id='gm-friend'></select><button class='btn small' id='gm-go'>Challenge</button></div>
         <p class='muted small' id='gm-msg'></p></div>
@@ -2413,12 +2658,25 @@ const SLEVELS = [
 
   async function openGames() {
     abort();
+    launches++;
     if (!FC.S.user || !FC.S.profile) { $('nav-me').click(); return; }
     $('games').innerHTML = `<p class='muted'>Loading&hellip;</p>`;
     show('games');
+    const uid = owner = uidNow(), token = launches;
+    const stale = () => token !== launches || uidNow() !== uid;
+    // Progress loads on its own, so a slow or missing career table never blocks duels
+    const loading = career.load(uid);
     await FC.loadData();
     const got = await sb.from('duels').select('*').order('created_at', { ascending: false }).limit(200);
+    if (stale()) return;
     renderGames(got.data || []);
+    const state = await loading;
+    if (stale()) return;
+    career.renderLobby($('gm-career'), uid, state, id => launch(null, id));
+    // The saved best may only have arrived now (first visit on this device)
+    const best = career.best(uid);
+    $('gm-best').textContent = Math.max(Number($('gm-best').dataset.duel), best);
+    $('gm-practice').textContent = 'Practice alone' + (best ? ' (best ' + best + ')' : '');
   }
 
   // ---------- screens and the Play button ----------
@@ -2430,11 +2688,25 @@ const SLEVELS = [
   });
   $('game').innerHTML = `
     <div class='page-head'><button class='back-link' id='g-back'>&larr; Back to games</button></div>
+    <p class='muted small' id='g-quest'></p>
     <div class='game-hud'><span>Time<b id='g-time'>30</b></span><span>Combo<b id='g-combo'>x1</b></span><span>Score<b id='g-score'>0</b></span><span>Best<b id='g-best'>0</b></span></div>
     <div class='g-timebar'><i id='g-bar'></i></div>
     <div class='arena' id='arena'></div>
-    <div id='g-result' style='margin-top:16px'></div>`;
+    <div id='g-result' style='margin-top:16px'></div>
+    <div id='g-career'></div>`;
   $('g-back').onclick = () => openGames();
+
+  // Signing out or switching accounts clears the previous player's games screens
+  window.addEventListener('fc:session', () => {
+    if (owner === null || uidNow() === owner) return;
+    owner = null;
+    launches++;
+    abort();
+    ['games', 'g-result', 'g-career', 'arena'].forEach(id => { $(id).innerHTML = ''; });
+    const stats = $('g-stats');
+    if (stats) stats.remove();
+    if (document.querySelector('#games.active, #game.active')) show('home');
+  });
 
   const playBtn = document.createElement('button');
   playBtn.className = 'btn small secondary';
@@ -2799,6 +3071,9 @@ const SLEVELS = [
     const items = [], parts = [], rings = [], cuts = [], trail = [];
     let swipeN = 0, swipeT = 0, idx = 0, gt = 0, last = 0, start = 0, over = false, raf = 0, down = false, lx = 0, ly = 0, lastMoveT = 0, lastWhoosh = 0, frameNo = 0;
     let score = 0, shown = 0, combo = 0, bestCombo = 0, sliced = 0, goodSeen = 0, bombs = 0;
+    let goldSliced = 0, iceSliced = 0, bossKills = 0, missedGood = 0, interrupted = false;
+    const roundId = window.crypto && crypto.randomUUID ? crypto.randomUUID()
+      : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ Math.random() * 16 >> +c / 4).toString(16));
     let frenzyUntil = 0, slowUntil = 0, wave = 0, lastTick = 99, curNow = 0, powerText = '', wasFrenzy = false;
 
     const mult = () => Math.min(4, 1 + Math.floor(combo / 5)) * (curNow < frenzyUntil ? 2 : 1);
@@ -2942,6 +3217,9 @@ const SLEVELS = [
       combo++;
       bestCombo = Math.max(bestCombo, combo);
       sliced++;
+      if (type === 'gold') goldSliced++;
+      else if (type === 'ice') iceSliced++;
+      else if (type === 'boss') bossKills++; // only here: earlier hits returned above
       let base = 10, cls = 'pos';
       if (type === 'gold') { base = 30; frenzyUntil = now + 6000; say('FRENZY! x2', 'gold'); sfx.gold(); sfx.frenzy(); buzz([20, 30, 20]); cls = 'gold'; }
       else if (type === 'ice') { base = 5; slowUntil = now + 3500; say('SLOW-MO', 'ice'); sfx.ice(); buzz(25); }
@@ -3026,7 +3304,10 @@ const SLEVELS = [
       drawMute();
     });
 
+    const onHide = () => { if (document.hidden) interrupted = true; };
+    document.addEventListener('visibilitychange', onHide);
     const cleanup = () => {
+      document.removeEventListener('visibilitychange', onHide);
       cancelAnimationFrame(raf);
       stopMusic();
       arena.removeEventListener('pointerdown', onDown);
@@ -3062,13 +3343,15 @@ const SLEVELS = [
       arena.classList.add('done');
       arena.innerHTML = `<div class='endcard'><b>TIME!</b><span>${score}</span><small>points</small></div>`;
       showStats();
+      const stats = { roundId, score, sliced, goodSeen, bestCombo, chiliHits: bombs, goldSliced, iceSliced, bossKills, missedGood,
+        accuracy: goodSeen ? Math.min(100, Math.round(sliced / goodSeen * 100)) : 0, interrupted };
       const toResult = () => {
         const r = $('g-result');
         if (r && document.querySelector('#game.active')) r.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
       setTimeout(() => {
         if (!document.querySelector('#game.active')) return;
-        try { onDone(score); } catch (err) { console.error(err); }
+        try { onDone(score, stats); } catch (err) { console.error(err); }
         toResult();
         setTimeout(toResult, 900);
         // Safety net: if no result showed up, put a simple one on the screen
@@ -3088,6 +3371,8 @@ const SLEVELS = [
       if (over) return;
       if (!document.querySelector('#game.active')) { over = true; cleanup(); return; } // you left the game: nothing is saved
       if (!start) { start = now; last = now; }
+      // A long freeze (locked phone, other app) means the round was not really played
+      if (now - last > 2000 || document.hidden) interrupted = true;
       curNow = now;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
@@ -3110,6 +3395,7 @@ const SLEVELS = [
           it.dead = true;
           it.el.remove();
           if (p.type !== 'bad') { // you let a good one fall
+            missedGood++;
             if (combo >= 3) sfx.broken(); else if (p.type === 'good') sfx.miss();
             combo = 0;
           }
@@ -3229,7 +3515,7 @@ const SLEVELS = [
     return { stop: () => { over = true; cleanup(); } };
   }
 
-  window.ChopEngine = { play };
+  window.ChopEngine = { play, makePlan };
 })();
 </script>
   <script>
