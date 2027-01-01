@@ -2180,15 +2180,19 @@ const SLEVELS = [
   const soon = promise => within(promise, 6000); // how long a screen waits for the whole queue
   const REQUEST_MS = 10000;
   let chain = Promise.resolve();
+  const deleting = new Set();
   async function send(uid) {
+    if (deleting.has(uid)) return;
     for (const item of queue(uid).slice()) {
-      if (!signedIn(uid)) return;
+      if (!signedIn(uid) || deleting.has(uid)) return;
       let res;
       try {
         res = await within(sb.rpc('record_chop_round', { p_user_id: uid, p_round_id: item.id, p_stats: item.stats,
           p_challenge: item.challenge, p_age_seconds: Math.max(0, Math.round((Date.now() - item.at) / 1000)) || 0 }), REQUEST_MS);
       } catch (e) { return; }
       if (!res) return; // no answer: stays queued, and the server ignores a repeat
+      // A profile deletion may have completed while this request was in flight.
+      if (deleting.has(uid)) return;
       // 22023 / 23514: the server will never accept this round. Anything else is retried later.
       const rejected = res.error && ['22023', '23514'].includes(res.error.code);
       if (res.error && !rejected) return;
@@ -2197,7 +2201,10 @@ const SLEVELS = [
       setQueue(uid, queue(uid).filter(q => q.id !== item.id));
     }
   }
-  const flush = uid => (chain = chain.then(() => send(uid)).catch(e => console.error(e)));
+  const flush = uid => {
+    if (deleting.has(uid)) return Promise.resolve();
+    return (chain = chain.then(() => deleting.has(uid) ? undefined : send(uid)).catch(e => console.error(e)));
+  };
 
   function record(uid, s, challenge) {
     if (!uid || !s || s.interrupted || s.sliced < 1) return Promise.resolve({ status: 'skipped' });
@@ -2224,18 +2231,25 @@ const SLEVELS = [
     } catch (e) { return { data: cached(uid), offline: true }; }
   }
 
-  // Profile deletion: server first, then this account's data on the device. False means try again.
+  // Profile deletion must not wait behind a stalled round-sync request.
+  // Stop applying any in-flight sync result while the server deletion is in progress.
   function erase(uid) {
-    const job = chain.then(async () => {
-      const res = await within(sb.rpc('delete_chop_progress', { p_user_id: uid }), REQUEST_MS);
-      // Any error, including a missing function, means the server did not confirm: keep everything
-      if (!res || res.error) return false;
-      delete memory[uid];
-      [queueKey, cacheKey, bestKey].forEach(key => forget(key(uid)));
-      return true;
-    }).catch(e => { console.error(e); return false; });
-    chain = job; // nothing is sent while the deletion is running
-    return job;
+    if (!uid) return Promise.resolve(false);
+    deleting.add(uid);
+    return (async () => {
+      try {
+        const res = await within(sb.rpc('delete_chop_progress', { p_user_id: uid }), REQUEST_MS);
+        // Any error, including a missing function, means the server did not confirm: keep everything
+        if (!res || res.error) { deleting.delete(uid); return false; }
+        delete memory[uid];
+        [queueKey, cacheKey, bestKey].forEach(key => forget(key(uid)));
+        return true;
+      } catch (e) {
+        deleting.delete(uid);
+        console.error(e);
+        return false;
+      }
+    })();
   }
 
   // ---------- screens ----------
